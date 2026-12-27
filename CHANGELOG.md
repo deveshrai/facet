@@ -1,5 +1,12 @@
 # Facet's changes
 
+## 0.2.1
+
+- When Facet is force-quit or crashes, its preview closes too. It could stay behind, unseen and busy. That was so in all
+  versions before.
+- For everything new in 0.2, see [0.2.0](https://github.com/deveshrai/facet/releases/tag/v0.2.0): suggestions while you type,
+  12 starter pages, a toolbox with 100 components, and an icon.
+
 ## 0.2.0
 
 **Suggestions while you type**

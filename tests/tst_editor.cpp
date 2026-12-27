@@ -2,6 +2,7 @@
 #include "workspace.h"
 
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -12,6 +13,10 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+
+#ifdef Q_OS_UNIX
+#include <signal.h>
+#endif
 
 using namespace Qt::StringLiterals;
 
@@ -662,6 +667,40 @@ private slots:
         QVERIFY(QFile::exists(path("Shop.qml"_L1)));
         QTRY_COMPARE(work->previewed(), path("Shop.qml"_L1));
         QTRY_VERIFY(text->hasActiveFocus());
+    }
+
+    // Killed, so it can't say goodbye. The preview was left behind, waiting for it.
+    void editorIsKilled_data()
+    {
+        QTest::addColumn<int>("times");
+        for (int i = 0; i < 3; ++i)
+            QTest::addRow("%d", i) << i;
+    }
+    void editorIsKilled()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir home; // the settings are to stay those of the person
+        QProcess editor;
+        QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
+        e.insert("CFFIXED_USER_HOME"_L1, home.path());
+        e.insert("XDG_CONFIG_HOME"_L1, home.path());
+        editor.setProcessEnvironment(e);
+        editor.start(FACET_PROGRAM, {path("Main.qml"_L1)});
+        QVERIFY(editor.waitForStarted());
+        const auto previews = [&](const QStringList &how) {
+            QProcess p;
+            p.start("pgrep"_L1, how);
+            p.waitForFinished();
+            return QString::fromLatin1(p.readAll()).split('\n'_L1, Qt::SkipEmptyParts);
+        };
+        QStringList found;
+        QTRY_VERIFY_WITH_TIMEOUT(!(found = previews({"-P"_L1, QString::number(editor.processId())})).isEmpty(), 10000);
+        QTest::qWait(1500);
+        editor.kill();
+        editor.waitForFinished();
+        const pid_t p = found.first().toInt();
+        QTRY_VERIFY_WITH_TIMEOUT(kill(p, 0) != 0, 4000);
+#endif
     }
 
     void unsavedChangesStopTheClosing()

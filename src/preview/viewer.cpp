@@ -26,6 +26,14 @@
 #include <QTimer>
 #include <qqmldebug.h>
 
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <thread>
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -426,6 +434,24 @@ Window {
     std::unique_ptr<App> m_message; // there instead, as long as the file has never worked
 };
 
+// Qt asks the editor for every file and folder in the previewed one, also while it tidies up, and waits
+// for the answer. If the editor is gone there won't be one. This ends the process then, from outside.
+void endInAnyCase(QCoreApplication *app)
+{
+    static std::atomic_bool quitting = false;
+    QObject::connect(app, &QCoreApplication::aboutToQuit, app, [] { quitting = true; });
+#if defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
+    const auto alone = [parent = getppid()] { return getppid() != parent; };
+#else
+    const auto alone = [] { return false; }; // Android's editor can't lose it without its connection
+#endif
+    std::thread([alone] {
+        for (int late = 0; late < 5; late += quitting || alone())
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        std::_Exit(0);
+    }).detach();
+}
+
 } // namespace
 
 bool isViewer(int argc, char *argv[])
@@ -454,6 +480,7 @@ int runViewer(int argc, char *argv[])
     QRect g;
     if (const auto n = p.value("geometry"_L1).split(','); n.size() == 4)
         g = {n[0].toInt(), n[1].toInt(), n[2].toInt(), n[3].toInt()};
+    endInAnyCase(&app);
     // Encoded, because Android takes arguments apart at spaces, and Macs take accents off letters.
     Viewer v(QUrl::fromEncoded(p.value("viewer"_L1).toLatin1()), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
     return app.exec();
