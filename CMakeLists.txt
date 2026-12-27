@@ -10,9 +10,15 @@ qt_add_library(preview STATIC
     src/preview/previewlink.cpp src/preview/previewlink.h
     src/preview/session.cpp src/preview/session.h
     src/preview/starter.cpp src/preview/starter.h
+    src/preview/state.cpp src/preview/state.h
     src/preview/viewer.cpp src/preview/viewer.h
 )
 target_include_directories(preview PUBLIC src/preview)
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(preview PRIVATE src/preview/accessory_mac.mm)
+    target_link_libraries(preview PRIVATE "-framework AppKit")
+endif()
 target_link_libraries(preview PUBLIC Qt6::Quick Qt6::Network PRIVATE Qt6::QmlDebugPrivate Qt6::QmlPrivate)
 
 # The editor, apart from the program so that the tests can use it too.
@@ -35,6 +41,9 @@ target_link_libraries(facet PRIVATE editor editorplugin)
 set_target_properties(facet PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_BUNDLE_NAME Facet
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_COPYRIGHT "© 2026 Facet contributors, GPL-3.0"
     MACOSX_BUNDLE_GUI_IDENTIFIER io.github.deveshrai.facet
     WIN32_EXECUTABLE TRUE
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
@@ -52,6 +61,11 @@ if(NOT ANDROID)
     target_compile_definitions(tst_preview PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
     add_dependencies(tst_preview facet)
     add_test(NAME preview COMMAND tst_preview)
+
+    qt_add_executable(soak EXCLUDE_FROM_ALL tests/soak.cpp) # looks for trouble: see there
+    target_link_libraries(soak PRIVATE preview Qt6::Gui Qt6::Test)
+    target_compile_definitions(soak PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
+    add_dependencies(soak facet)
 
     qt_add_executable(tst_editor tests/tst_editor.cpp)
     target_link_libraries(tst_editor PRIVATE editor editorplugin Qt6::Test)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "workspace.h"
 
-#include <QClipboard>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -260,6 +260,130 @@ private slots:
         QCOMPARE(ask("\"\" + color"_L1), QJsonValue("#0a5c36"_L1));
     }
 
+    void filesComeBackAsTheyWere_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("windows lines") << QByteArray("import QtQuick\r\nItem {\r\n}\r\n");
+        QTest::newRow("no last line") << QByteArray("import QtQuick\nItem {}");
+        QTest::newRow("empty") << QByteArray();
+        QTest::newRow("hard space") << QByteArray("import QtQuick\nText { text: \"5\xc2\xa0km\" }\n");
+        QTest::newRow("line separator") << QByteArray("import QtQuick\nText { text: \"a\xe2\x80\xa8" "b\" }\n");
+        QTest::newRow("byte order mark") << QByteArray("\xef\xbb\xbfimport QtQuick\nItem {}\n");
+        QTest::newRow("emoji and tabs") << QByteArray("import QtQuick\n\tText { text: \"\xf0\x9f\x98\x80\t\xe2\x82\xac\" }\n");
+    }
+    void filesComeBackAsTheyWere()
+    {
+        QFETCH(QByteArray, bytes);
+        write("Bytes.qml"_L1, bytes);
+        work->openName("Bytes.qml"_L1);
+        QVERIFY(!work->current()->modified());
+        text->setProperty("cursorPosition", 0);
+        put("//"_L1);
+        QVERIFY(work->save(work->current()));
+        const bool mark = bytes.startsWith("\xef\xbb\xbf");
+        QCOMPARE(read("Bytes.qml"_L1), mark ? bytes.first(3) + "//" + bytes.sliced(3) : "//" + bytes);
+        work->close(work->current());
+        QFile::remove(path("Bytes.qml"_L1));
+    }
+
+    void notText()
+    {
+        write("Latin.qml"_L1, "import QtQuick\nText { text: \"caf\xe9\" }\n");
+        const qsizetype before = work->files().size();
+        work->openName("Latin.qml"_L1); // saving it would ruin the é, so it isn't opened
+        QCOMPARE(work->files().size(), before);
+        QVERIFY(!work->problem().isEmpty());
+        QFile::remove(path("Latin.qml"_L1));
+        work->openName("Main.qml"_L1);
+        QVERIFY(work->problem().isEmpty());
+    }
+
+    void oddNames()
+    {
+        for (const QString &n : {"With space.qml"_L1.toString(), u"Ünï #1 100%.qml"_s}) {
+            write(n, "import QtQuick\nRectangle { property string me: \"odd\"; width: 50; height: 50 }\n");
+            QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path(n))));
+            QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+            QVERIFY2(work->problem().isEmpty(), qPrintable(work->problem()));
+            QTRY_COMPARE_WITH_TIMEOUT(ask("me"_L1), QJsonValue("odd"_L1), 3000);
+            QString t = shown();
+            text->setProperty("cursorPosition", int(t.indexOf("odd"_L1)));
+            put("very "_L1);
+            QTRY_COMPARE_WITH_TIMEOUT(ask("me"_L1), QJsonValue("very odd"_L1), 3000);
+            work->close(work->current());
+            QFile::remove(path(n));
+        }
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+    }
+
+    void changedHereAndThere()
+    {
+        // Saved by another program while there are changes here: neither may be lost unasked.
+        work->openName("Badge.qml"_L1);
+        const QByteArray was = read("Badge.qml"_L1);
+        text->setProperty("cursorPosition", 0);
+        put("// mine\n"_L1);
+        write("Badge.qml"_L1, "// theirs\n" + was);
+        QTest::qWait(500);
+        QVERIFY(shown().startsWith("// mine"_L1));
+        QVERIFY(!work->save(work->current()));
+        QVERIFY(read("Badge.qml"_L1).startsWith("// theirs"));
+        QVERIFY(!work->problem().isEmpty());
+        QVERIFY(work->save(work->current())); // the second time means it
+        QVERIFY(read("Badge.qml"_L1).startsWith("// mine"));
+        write("Badge.qml"_L1, was);
+        QTRY_VERIFY_WITH_TIMEOUT(!shown().contains("mine"_L1), 5000);
+    }
+
+    void deletedOnDisk()
+    {
+        write("Gone.qml"_L1, "import QtQuick\nItem {}\n");
+        QTRY_VERIFY_WITH_TIMEOUT(work->names().contains("Gone.qml"_L1), 5000);
+        work->openName("Gone.qml"_L1);
+        QFile::remove(path("Gone.qml"_L1));
+        QTRY_VERIFY_WITH_TIMEOUT(!work->names().contains("Gone.qml"_L1), 5000);
+        QVERIFY(shown().contains("Item {}"_L1));
+        QTRY_VERIFY(work->current()->modified()); // it's only here now
+        QVERIFY(work->save(work->current()));
+        QVERIFY(!read("Gone.qml"_L1).isEmpty());
+        work->close(work->current());
+        QFile::remove(path("Gone.qml"_L1));
+    }
+
+    void theAppQuits()
+    {
+        ask("Qt.quit(); 1"_L1);
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Stopped, 3000);
+        QVERIFY(work->problem().isEmpty());
+        QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QVariant()));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+    }
+
+    void longFile()
+    {
+        QByteArray t = "import QtQuick\nItem {\n    property int n: 1\n";
+        for (int i = 0; i < 4000; ++i)
+            t += "    property real p" + QByteArray::number(i) + ": Math.sin(" + QByteArray::number(i) + ") * 2 // a line\n";
+        write("Long.qml"_L1, t + "}\n");
+        QElapsedTimer time;
+        time.start();
+        work->openName("Long.qml"_L1);
+        window->grabWindow();
+        qInfo() << "4000 lines open in" << time.restart() << "ms";
+        QVERIFY(time.elapsed() < 3000);
+        cursorTo("n: 1"_L1);
+        time.restart();
+        put("234"_L1);
+        for (int i = 0; i < qEnvironmentVariableIntValue("FACET_KEYS"); ++i)
+            put("5"_L1);
+        window->grabWindow();
+        qInfo() << "three keys in" << time.elapsed() << "ms";
+        QVERIFY(time.elapsed() < 1500); // with the picture
+        work->close(work->current());
+        QFile::remove(path("Long.qml"_L1));
+    }
+
     // Real apps, from their sources: FACET_APPS has their folders, separated by colons.
     void realApps()
     {
@@ -278,7 +402,8 @@ private slots:
 
     void unsavedChangesStopTheClosing()
     {
-        cursorTo("#0a5c36"_L1);
+        work->openName("Main.qml"_L1);
+        text->setProperty("cursorPosition", 0);
         put(" "_L1);
         QVERIFY(work->modified());
         QVERIFY(!window->close());

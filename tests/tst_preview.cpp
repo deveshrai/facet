@@ -3,6 +3,7 @@
 
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QProcess>
 #include <QJsonValue>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -40,7 +41,7 @@ Rectangle {
     qint64 until(const QString &e, const QJsonValue &v, int most = 5000)
     {
         QElapsedTimer t;
-        for (t.start(); t.elapsed() < most; QTest::qWait(3))
+        for (t.start(); t.elapsed() < most && s->state() == Session::Running; QTest::qWait(3))
             if (ask(e) == v)
                 return t.elapsed();
         qWarning() << e << "is" << ask(e) << "not" << v << "; problem:" << s->problem();
@@ -69,7 +70,6 @@ private slots:
     void changeKeepsTheState()
     {
         QCOMPARE(ask("count = 5; count"_L1), QJsonValue(5));
-        QSignalSpy again(s.get(), &Session::loadedAgain);
         qint64 worst = 0;
         const QStringList colors{"#00ff00"_L1, "#0000ff"_L1, "#123456"_L1, "#abcdef"_L1, "#ff00ff"_L1};
         for (const QString &c : colors) {
@@ -81,7 +81,6 @@ private slots:
         qInfo() << "slowest change:" << worst << "ms";
         QVERIFY(worst < 1000);
         QCOMPARE(ask("count"_L1), QJsonValue(5));
-        QCOMPARE(again.count(), 0);
     }
 
     void changedBinding()
@@ -171,6 +170,34 @@ private slots:
         QFile::remove(look);
     }
 
+    void names_data()
+    {
+        QTest::addColumn<QString>("name");
+        for (const QString &n : {u"Main.qml"_s, u"lower.qml"_s, u"With space.qml"_s, u"Ünï.qml"_s, u"Hash#1.qml"_s,
+                                 u"Per%20cent.qml"_s, u"with-dash.qml"_s, u"Two.ui.qml"_s, u"1st.qml"_s})
+            QTest::newRow(qPrintable(n)) << n;
+    }
+    void names()
+    {
+        QFETCH(QString, name);
+        file = dir.filePath(name);
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(page.toUtf8());
+        f.close();
+        s->setText(file, page);
+        s->show(file);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QCOMPARE(s->problem(), QString());
+        QCOMPARE(ask("count = 5; count"_L1), QJsonValue(5));
+        for (int i = 1; i <= 9; ++i) {
+            const QString c = u"#0a0b0%1"_s.arg(i);
+            s->setText(file, with("#ff0000"_L1, c));
+            QVERIFY(until("shade"_L1, c, 1500) >= 0);
+        }
+        QCOMPARE(ask("count"_L1), QJsonValue(5));
+    }
+
     void sizeAndScheme()
     {
         s->setLook({390, 700}, Session::Dark);
@@ -183,15 +210,117 @@ private slots:
     }
 
     // The reason for a process of its own.
-    void editorSurvivesACrash()
+    void backAfterACrash()
     {
+        QCOMPARE(ask("count = 6; count"_L1), QJsonValue(6));
+        QTest::qWait(500);
+        QSignalSpy back(s.get(), &Session::crashedAndBack);
         s->crash();
-        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Stopped, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(back.count(), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QCOMPARE(ask("count"_L1), QJsonValue(6)); // where it was
+        QCOMPARE(s->problem(), QString());
+    }
+
+    void crashesAllTheTime()
+    {
+        for (int i = 0; i < 3; ++i) {
+            QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+            QSignalSpy changes(s.get(), &Session::stateChanged);
+            s->crash();
+            QTRY_VERIFY_WITH_TIMEOUT(!changes.isEmpty(), 5000);
+        }
+        QTest::qWait(1000);
+        QCOMPARE(s->state(), Session::Stopped); // enough
         QVERIFY(!s->problem().isEmpty());
         s->setText(file, with("#ff0000"_L1, "#00ff00"_L1));
         QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
         QCOMPARE(s->problem(), QString());
         QCOMPARE(ask("shade"_L1), QJsonValue("#00ff00"_L1));
+    }
+
+    // A long evening's work. Set FACET_LONG for it.
+    void memory()
+    {
+        if (!qEnvironmentVariableIsSet("FACET_LONG"))
+            QSKIP("FACET_LONG isn't set");
+        const auto size = [] {
+            QProcess ps;
+            ps.start("sh", {"-c", "ps -axo rss,command | grep -e '--viewer' | grep -v grep | sort -rn | head -1 | awk '{print $1}'"});
+            ps.waitForFinished();
+            return ps.readAll().trimmed().toInt() / 1024;
+        };
+        for (int i = 0; i <= 1500; ++i) {
+            const QString c = u"#%1"_s.arg(i, 6, 16, QChar('0'));
+            s->setText(file, with("#ff0000"_L1, c));
+            QVERIFY(until("shade"_L1, c) >= 0);
+            if (i % 300 == 0)
+                qInfo() << i << "changes," << size() << "MB";
+        }
+    }
+
+    // What an app has made of itself stays when its file changes.
+    void stateStays()
+    {
+        const QString app = uR"(import QtQuick
+import QtQuick.Controls.Basic
+ApplicationWindow {
+    id: w
+    property int count: 1
+    property var list: [1, 2]
+    property alias bar: tabs; property alias view: view; property alias field: field; property alias pages: pages
+    width: 300; height: 400; visible: true
+    header: TabBar { id: tabs; TabButton { text: "a" } TabButton { text: "b" } TabButton { text: "c" } }
+    StackLayoutLike { id: pages }
+    TextField { id: field; width: 200 }
+    ListView { id: view; y: 60; width: 200; height: 200; model: 100; delegate: Text { required property int index; text: index; height: 20 } }
+    component StackLayoutLike: Item { property int shown: tabs.currentIndex }
+}
+)"_s;
+        s->setText(file, app);
+        s->show(file);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QCOMPARE(s->problem(), QString());
+        ask("count = 5; list = [7, 8, 9]; bar.currentIndex = 2; field.text = 'typed'; view.contentY = 640; 1"_L1);
+        s->setText(file, QString(app).replace("text: \"c\""_L1, "text: \"changed\""_L1));
+        QVERIFY(until("bar.itemAt(2).text"_L1, "changed"_L1) >= 0);
+        QCOMPARE(ask("count"_L1), QJsonValue(5));
+        QCOMPARE(ask("list.join()"_L1), QJsonValue("7,8,9"_L1));
+        QCOMPARE(ask("bar.currentIndex + pages.shown"_L1), QJsonValue(4));
+        QCOMPARE(ask("field.text"_L1), QJsonValue("typed"_L1));
+        QVERIFY(until("view.contentY"_L1, 640, 1000) >= 0);
+        QCOMPARE(ask("visible"_L1), QJsonValue(true));
+        // An edited value wins over the app's.
+        s->setText(file, QString(app).replace("count: 1"_L1, "count: 42"_L1));
+        QVERIFY(until("count"_L1, 42) >= 0);
+        QCOMPARE(ask("field.text"_L1), QJsonValue("typed"_L1));
+        // A new item before the others.
+        s->setText(file, QString(app).replace("    TextField {"_L1, "    Rectangle { width: 5; height: 5 }\n    TextField {"_L1));
+        QTest::qWait(400);
+        QCOMPARE(ask("field.text"_L1), QJsonValue("typed"_L1));
+    }
+
+    void pagesOnAStackStay()
+    {
+        const QString app = uR"(import QtQuick
+import QtQuick.Controls.Basic
+Item {
+    property alias stack: stack
+    property string mark: "one"
+    width: 300; height: 300
+    StackView { id: stack; anchors.fill: parent; initialItem: Item {} }
+    Component { id: page; Rectangle { property string shade: "" + color; color: "#111111" } }
+    function go() { stack.push(page); stack.push(page) }
+}
+)"_s;
+        s->setText(file, app);
+        s->show(file);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        ask("go(); 1"_L1);
+        QCOMPARE(ask("stack.depth"_L1), QJsonValue(3));
+        s->setText(file, QString(app).replace("#111111"_L1, "#222222"_L1));
+        QVERIFY(until("stack.currentItem.shade"_L1, "#222222"_L1) >= 0);
+        QCOMPARE(ask("stack.depth"_L1), QJsonValue(3));
     }
 
     void editorSurvivesAHang()

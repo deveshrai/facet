@@ -22,20 +22,16 @@ Workspace::Workspace(QObject *parent) : QObject(parent), m_session(program())
 {
     connect(&m_session, &Session::stateChanged, this, &Workspace::runningChanged);
     connect(&m_session, &Session::problemChanged, this, [this] { markProblem(); emit problemChanged(); });
-    connect(&m_session, &Session::loadedAgain, this, &Workspace::loadedAgain);
+    connect(&m_session, &Session::crashedAndBack, this, &Workspace::crashedAndBack);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &Workspace::list);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
         // Another program saved it. What isn't saved here stays as it is.
         QTimer::singleShot(100, this, [this, path] {
             if (QFile::exists(path))
                 m_watcher.addPath(path); // saving often means a new file in its place
-            for (File *f : std::as_const(m_files)) {
-                QFile disk(path);
-                if (f->path() != path || f->modified() || !disk.open(QIODevice::ReadOnly) || disk.readAll() == f->plain().toUtf8())
-                    continue;
-                f->load();
-                m_session.setText(path, f->plain());
-            }
+            for (File *f : std::as_const(m_files))
+                if (f->path() == path)
+                    f->lookAtDisk();
         });
     });
 }
@@ -83,6 +79,8 @@ void Workspace::markProblem()
     for (File *f : std::as_const(m_files))
         f->setWrongLine(f->path() == m_session.problemFile() ? m_session.problemLine() : 0);
 }
+
+QUrl Workspace::url(const QString &path) const { return QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()); }
 
 bool Workspace::open(const QUrl &url)
 {
@@ -163,6 +161,7 @@ File *Workspace::openFile(const QString &path)
 {
     for (File *f : std::as_const(m_files)) {
         if (f->path() == path) {
+            setProblem({});
             show(f);
             return f;
         }

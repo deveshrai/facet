@@ -1,0 +1,13 @@
+# What the downloads contain besides Facet
+
+Facet is GPL-3.0 or later (`LICENSE`).
+
+**Qt 6.12.0**, © The Qt Company Ltd. and contributors, used under the GNU Lesser General Public License
+version 3 (`licenses/LGPL-3.0.txt`, which adds to the GPL in `LICENSE`). It is in the downloads as separate
+shared libraries, which you may replace with your own build.
+
+- **Mac:** The Qt Company's own build, unchanged, without its FFmpeg plugin. Source:
+  <https://download.qt.io/official_releases/qt/6.12/6.12.0/>
+
+Qt itself contains other open-source parts (FreeType, HarfBuzz, PCRE2, libpng, zlib and more), listed with
+their licenses at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.h"
+#include "state.h"
 
 #include <QCommandLineParser>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -12,8 +16,9 @@
 #include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQuickItem>
-#include <QQuickView>
+#include <QQuickWindow>
 #include <QStyleHints>
+#include <QThread>
 #include <QTimer>
 #include <qqmldebug.h>
 
@@ -21,110 +26,259 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+// The file, running. A changed file gets a new one of these, which takes over when it works.
+struct App
+{
+    std::unique_ptr<QQmlEngine> engine = std::make_unique<QQmlEngine>();
+    std::unique_ptr<QQmlComponent> component;
+    QPointer<QObject> root;
+    QList<QObject *> singletons; // the folder's own
+    State::Values begins;        // its state when it was new
+    int stacked = 0;
+
+    ~App()
+    {
+        delete root;
+        component.reset();
+        engine.reset();
+    }
+    QQuickWindow *window() const { return qobject_cast<QQuickWindow *>(root); }
+    QQuickItem *item() const { return qobject_cast<QQuickItem *>(root); }
+};
+
 class Viewer : public QObject
 {
 public:
     Viewer(const QUrl &url, const QString &control, int run, bool testing, const QRect &geometry)
         : m_url(url), m_run(run), m_testing(testing), m_geometry(geometry)
     {
-        connect(&m_control, &QLocalSocket::readyRead, this, [this] {
-            while (m_control.canReadLine())
-                handle(QJsonDocument::fromJson(m_control.readLine()).object());
-        });
+        connect(&m_control, &QLocalSocket::readyRead, this, &Viewer::listen);
         // Without an editor there is nothing to show.
         connect(&m_control, &QLocalSocket::disconnected, qApp, &QCoreApplication::quit);
         connect(&m_control, &QLocalSocket::errorOccurred, qApp, &QCoreApplication::quit);
         m_control.connectToServer(control);
-        connect(&m_engine, &QQmlEngine::quit, qApp, &QCoreApplication::quit);
         tell({{"is"_L1, "here"_L1}});
         m_control.waitForBytesWritten(1000);
-        if (m_control.waitForReadyRead(1000)) // how it should look
-            while (m_control.canReadLine())
-                handle(QJsonDocument::fromJson(m_control.readLine()).object());
+        if (m_control.waitForReadyRead(1000)) // how it should look, and where it was
+            listen();
+        m_note.setSingleShot(true);
+        m_note.setInterval(250);
+        connect(&m_note, &QTimer::timeout, this, &Viewer::noteState);
         load();
+        if (m_app)
+            State::restore(m_app->root, m_app->singletons, m_saved);
+        qApp->installEventFilter(this);
     }
 
-    ~Viewer() override { m_control.disconnect(); clear(); }
+    ~Viewer() override
+    {
+        m_control.disconnect();
+        m_old.reset();
+        m_app.reset();
+        delete m_host;
+    }
+
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        switch (e->type()) {
+        case QEvent::MouseButtonRelease: case QEvent::TouchEnd: case QEvent::KeyRelease: case QEvent::Wheel:
+            m_note.start(); // someone did something
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
 
 private:
-    void clear()
+    QList<QObject *> singletons(QQmlEngine *engine) const
     {
-        delete m_root;
-        delete m_view;
+        const QString folder = QFileInfo(m_url.toLocalFile()).path();
+        QFile f(folder + "/qmldir"_L1);
+        QStringList names;
+        if (f.open(QIODevice::ReadOnly))
+            for (const QByteArray &line : f.readAll().split('\n'))
+                if (const auto words = line.simplified().split(' '); words.size() >= 3 && words[0] == "singleton")
+                    names << QString::fromUtf8(words[1]);
+        if (names.isEmpty())
+            return {};
+        QQmlComponent c(engine);
+        c.setData(QByteArray("import QtQml\nQtObject { property var all: [" + names.join(',').toUtf8() + "] }"), m_url.resolved(QUrl("facet-all.qml"_L1)));
+        const std::unique_ptr<QObject> o(c.create());
+        QList<QObject *> all;
+        if (o)
+            for (const QVariant &v : o->property("all").toList())
+                if (QObject *s = v.value<QObject *>())
+                    all << s;
+        return all;
     }
 
-    void load()
+    // True if the file could be started. What was there before stays if not.
+    bool load()
     {
-        if (QWindow *w = window(); w && w->isVisible())
-            m_geometry = w->geometry(); // where it was
-        clear();
-        m_engine.clearSingletons();
-        m_engine.clearComponentCache();
-        delete m_component;
-        m_component = new QQmlComponent(&m_engine, m_url, this);
-        if (m_component->isLoading())
-            connect(m_component, &QQmlComponent::statusChanged, this, &Viewer::create);
-        else
-            create();
-    }
-
-    void create()
-    {
-        if (m_component->isLoading())
-            return;
-        m_root = m_component->isReady() ? m_component->create() : nullptr;
-        if (!m_root) {
-            tell({{"is"_L1, "failed"_L1}, {"why"_L1, m_component->errorString()}});
-            return;
+        auto app = std::make_unique<App>();
+        connect(app->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit);
+        connect(app->engine.get(), &QQmlEngine::exit, qApp, &QCoreApplication::exit);
+        app->component = std::make_unique<QQmlComponent>(app->engine.get(), m_url);
+        while (app->component->isLoading()) // something from the network
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::WaitForMoreEvents);
+        if (app->component->isReady()) {
+            QObject *o = app->component->beginCreate(app->engine->rootContext());
+            app->root = o;
+            if (o && o->isWindowType()) {
+                o->setProperty("visible", false); // until it's ready to take over
+                o->setProperty("_q_showWithoutActivating", true); // the keyboard stays with the editor
+            }
+            app->component->completeCreate();
         }
-        QQuickWindow *w = qobject_cast<QQuickWindow *>(m_root);
-        if (auto *item = qobject_cast<QQuickItem *>(m_root)) {
-            m_view = new QQuickView(&m_engine, nullptr);
-            m_view->setResizeMode(QQuickView::SizeRootObjectToView);
-            m_view->setTitle(m_url.fileName());
-            if (item->width() > 0 && item->height() > 0)
-                m_view->resize(item->size().toSize());
-            m_view->setContent(m_url, m_component, item);
-            w = m_view;
+        if (!app->root) {
+            tell({{"is"_L1, m_app ? "refused"_L1 : "failed"_L1}, {"why"_L1, app->component->errorString()}});
+            return false;
         }
-        if (w) {
-#ifdef Q_OS_ANDROID
-            w->showMaximized();
-#else
-            if (m_geometry.isValid())
-                w->setGeometry(m_geometry);
-            if (!m_size.isEmpty())
-                w->resize(m_size);
-            w->show();
-#endif
+        app->singletons = singletons(app->engine.get());
+        app->begins = State::read(app->root, app->singletons);
+        app->stacked = State::stacked(app->root);
+        if (m_app) {
+            const State::Values now = State::read(m_app->root, m_app->singletons), before = m_app->begins;
+            State::restore(app->root, app->singletons, before, now, app->begins);
+            // Again when it has its size: how far something is scrolled depends on that.
+            QTimer::singleShot(0, app->root, [a = app.get(), before, now] {
+                State::restore(a->root, a->singletons, before, now, a->begins);
+            });
         }
+        takeOver(std::move(app));
         tell({{"is"_L1, "loaded"_L1}});
+        return true;
     }
 
-    QWindow *window() const { return m_view ? m_view.data() : qobject_cast<QWindow *>(m_root); }
+    void takeOver(std::unique_ptr<App> app)
+    {
+        m_old = std::move(m_app); // one that is still waiting there goes now
+        m_app = std::move(app);
+        QQuickWindow *before = m_old && m_old->window() ? m_old->window() : m_host.data();
+        if (before && before->isVisible())
+            m_geometry = before->geometry();
+        const bool active = before && before->isActive();
+        QQuickWindow *w = m_app->window();
+        if (QQuickItem *item = m_app->item()) {
+            const bool first = !m_host;
+            if (first) {
+                m_host = new QQuickWindow;
+                m_host->setProperty("_q_showWithoutActivating", true);
+                m_host->setTitle(m_url.fileName());
+                connect(m_host, &QQuickWindow::widthChanged, this, &Viewer::fit);
+                connect(m_host, &QQuickWindow::heightChanged, this, &Viewer::fit);
+            }
+            w = m_host;
+            if (first && item->width() > 0 && item->height() > 0)
+                w->resize(item->size().toSize());
+            item->setParentItem(m_host->contentItem());
+            m_old.reset();
+        } else if (w && m_host) {
+            m_host->deleteLater();
+        }
+        if (!w) {
+            m_old.reset();
+            return; // something without a window: nothing to see, and nothing wrong
+        }
+#ifdef Q_OS_ANDROID
+        w->showMaximized();
+#else
+        if (m_geometry.isValid())
+            w->setGeometry(m_geometry);
+        if (!m_size.isEmpty())
+            w->resize(m_size);
+        w->show();
+#endif
+        fit();
+        if (active)
+            w->requestActivate();
+        if (m_old) // it stays until the new one has something to show
+            connect(w, &QQuickWindow::frameSwapped, this, [this] { m_old.reset(); },
+                    Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        QTimer::singleShot(400, w, [this, a = m_app.get()] {
+            if (a == m_app.get())
+                m_old.reset(); // a window nobody sees draws nothing
+        });
+    }
+
+    void fit()
+    {
+        if (QQuickItem *i = m_app ? m_app->item() : nullptr; i && m_host)
+            i->setSize(m_host->size());
+    }
+
+    QQuickWindow *window() const { return m_app && m_app->window() ? m_app->window() : m_host.data(); }
+
+    // The changed files come another way than the message about them. This one comes last.
+    void waitForFiles(const QJsonObject &o)
+    {
+        const QString path = o["stamp"_L1].toString();
+        const int wanted = o["number"_L1].toInt();
+        QElapsedTimer t;
+        for (t.start(); t.elapsed() < 2000; QThread::msleep(1)) {
+            QFile f(path);
+            if (f.open(QIODevice::ReadOnly) && f.readAll().toInt() >= wanted)
+                return; // or a later one already: then its message is on the way too
+        }
+        qWarning("Facet: the changed files are late");
+    }
+
+    void noteState()
+    {
+        if (!m_app)
+            return;
+        const auto changed = State::changes(m_app->begins, State::read(m_app->root, m_app->singletons));
+        const QJsonObject o = State::toJson(changed);
+        if (o != m_saved)
+            tell({{"is"_L1, "state"_L1}, {"values"_L1, o}});
+        m_saved = o;
+    }
+
+    void listen()
+    {
+        QList<QJsonObject> all;
+        while (m_control.canReadLine()) {
+            all << QJsonDocument::fromJson(m_control.readLine()).object();
+            m_newest = qMax(m_newest, all.last()["number"_L1].toInt());
+        }
+        for (const QJsonObject &o : std::as_const(all))
+            handle(o);
+    }
 
     void handle(const QJsonObject &o)
     {
         const QString what = o["do"_L1].toString();
-        if (what == "load"_L1) {
-            load();
-        } else if (what == "quit"_L1) {
-            qApp->quit();
+        if (what == "change"_L1) {
+            waitForFiles(o);
+            if (o["number"_L1].toInt() < m_newest)
+                return; // the next change has come already, and its files with it
+            if (m_app && State::stacked(m_app->root) > m_app->stacked)
+                tell({{"is"_L1, "stacked"_L1}}); // starting it again would lose the pages on the stack
+            else if (load())
+                m_note.start();
         } else if (what == "look"_L1) {
             m_size = {o["width"_L1].toInt(), o["height"_L1].toInt()};
             constexpr Qt::ColorScheme schemes[] = {Qt::ColorScheme::Unknown, Qt::ColorScheme::Light, Qt::ColorScheme::Dark};
             qApp->styleHints()->setColorScheme(schemes[qBound(0, o["scheme"_L1].toInt(), 2)]);
+            if (o.contains("state"_L1))
+                m_saved = o["state"_L1].toObject();
             if (QWindow *w = window(); w && !m_size.isEmpty())
                 w->resize(m_size);
-        } else if (what == "picture"_L1 && m_testing) {
-            auto *w = qobject_cast<QQuickWindow *>(window());
+        } else if (what == "quit"_L1) {
+            qApp->quit();
+        } else if (!m_testing) {
+            return;
+        } else if (what == "picture"_L1) {
+            QQuickWindow *w = window();
             tell({{"is"_L1, "answer"_L1}, {"value"_L1, w && w->grabWindow().save(o["file"_L1].toString())}});
-        } else if (what == "crash"_L1 && m_testing) {
+        } else if (what == "crash"_L1) {
             abort();
-        } else if (what == "ask"_L1 && m_testing && m_root) {
-            QQmlContext *c = qmlContext(m_root);
-            QQmlExpression e(c ? c : m_engine.rootContext(), m_root, o["what"_L1].toString());
+        } else if (what == "ask"_L1 && m_app) {
+            QQmlContext *c = qmlContext(m_app->root);
+            QQmlExpression e(c ? c : m_app->engine->rootContext(), m_app->root, o["what"_L1].toString());
             const QVariant v = e.evaluate();
+            m_note.start();
             tell({{"is"_L1, "answer"_L1}, {"value"_L1, e.hasError() ? QJsonValue(e.error().toString()) : QJsonValue::fromVariant(v)}});
         }
     }
@@ -141,11 +295,12 @@ private:
     const bool m_testing;
     QRect m_geometry;
     QSize m_size;
+    QJsonObject m_saved;
+    QTimer m_note;
+    int m_newest = 0;
     QLocalSocket m_control;
-    QQmlEngine m_engine;
-    QPointer<QQmlComponent> m_component;
-    QPointer<QObject> m_root;
-    QPointer<QQuickView> m_view;
+    QPointer<QQuickWindow> m_host; // for files that begin with an item, not a window
+    std::unique_ptr<App> m_app, m_old;
 };
 
 } // namespace
@@ -163,6 +318,10 @@ int runViewer(int argc, char *argv[])
     // Only here: the editor itself never takes connections.
     QQmlDebuggingEnabler::enableDebugging(false);
     QGuiApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(true);
+#ifdef Q_OS_MACOS
+    beAccessory();
+#endif
     QCommandLineParser p;
     p.addOptions({{"viewer"_L1, {}, "file"_L1}, {"control"_L1, {}, "name"_L1}, {"run"_L1, {}, "n"_L1},
                   {"geometry"_L1, {}, "x,y,w,h"_L1}, {"testing"_L1, {}}});
@@ -170,7 +329,9 @@ int runViewer(int argc, char *argv[])
     QRect g;
     if (const auto n = p.value("geometry"_L1).split(','); n.size() == 4)
         g = {n[0].toInt(), n[1].toInt(), n[2].toInt(), n[3].toInt()};
-    Viewer v(QUrl::fromLocalFile(p.value("viewer"_L1)), p.value("control"_L1), p.value("run"_L1).toInt(),
-             p.isSet("testing"_L1), g);
+    // Mac programs get their arguments with accents apart from the letters; files are listed with
+    // both in one character, and QML compares.
+    const QString file = p.value("viewer"_L1).normalized(QString::NormalizationForm_C);
+    Viewer v(QUrl::fromLocalFile(file), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
     return app.exec();
 }

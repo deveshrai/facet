@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -57,13 +58,14 @@ signals:
     void stateChanged();
     void problemChanged();
     void answered(const QJsonValue &value);
-    void loadedAgain(const QString &reason); // it couldn't be changed in place
+    void crashedAndBack();
 
 private:
     void setState(State s);
     void setProblem(const QString &message);
     void check();
-    void sendLook();
+    void sendLook(bool withState = false);
+    void sendChange();
     QStringList entries(const QString &folder) const;
     QByteArray qmldir(const QString &folder) const;
     void restart();
@@ -83,8 +85,12 @@ private:
     Scheme m_scheme = AsSystem;
     int m_line = 0;
     int m_run = 0; // counts the viewers started
+    int m_stamp = 0; // and the changes sent
+    int m_crashes = 0; // one after the other
+    QElapsedTimer m_since; // the start
+    QString m_base; // of the names of this viewer's sockets
+    QJsonObject m_kept; // what the app has made of itself, for after a crash
     State m_state = Stopped;
-    bool m_crashed = false;
     bool m_loaded = false; // the viewer has something on screen
     QTimer m_restart;
 };

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A disk image with the Mac app:
 #   tools/make-dmg.sh <Qt's folder, like ~/Qt/6.12.0/macos> [output folder]
@@ -16,6 +16,8 @@ cmake --build "$build" --target facet >/dev/null
 app="$build/Facet.app"
 mv "$build/facet.app" "$build/moving.app" && mv "$build/moving.app" "$app"
 "$qt/bin/macdeployqt" "$app" -qmldir=qml -qmldir=tools -verbose=0 2>/dev/null
+# The Mac plays media itself.
+rm -f "$app/Contents/PlugIns/multimedia/libffmpegmediaplugin.dylib" "$app"/Contents/Frameworks/lib{av,sw}*.dylib
 # macdeployqt leaves these out of release builds, and the preview is made of them.
 mkdir -p "$app/Contents/PlugIns/qmltooling"
 for p in local preview server inspector; do cp "$qt/plugins/qmltooling/libqmldbg_$p.dylib" "$app/Contents/PlugIns/qmltooling/"; done
@@ -27,7 +29,7 @@ for f in "$app/Contents/MacOS/facet" "$app"/Contents/PlugIns/qmltooling/*.dylib;
 done
 strip -x "$app/Contents/MacOS/facet"
 mkdir -p "$app/Contents/Resources/licenses" "$out"
-cp LICENSE "$app/Contents/Resources/licenses/"
+cp LICENSE THIRD-PARTY.md licenses/*.txt "$app/Contents/Resources/licenses/"
 codesign --force --deep --sign "${SIGN_IDENTITY:--}" ${SIGN_IDENTITY:+--options runtime --timestamp} "$app"
 codesign --verify --deep --strict "$app"
 stage="$build/dmg"

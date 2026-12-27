@@ -77,7 +77,7 @@ ApplicationWindow {
         editor: editor.textDocument
         textSize: settings.textSize
         onCurrentChanged: cursor => { editor.cursorPosition = Math.min(cursor, editor.length); editor.forceActiveFocus() }
-        onLoadedAgain: again.restart()
+        onCrashedAndBack: again.restart()
     }
     Timer { id: again; interval: 4000 }
 
@@ -85,7 +85,7 @@ ApplicationWindow {
         look()
         const given = Application.arguments.slice(1).find(a => !a.startsWith("-"))
         if (given)
-            start("file://" + given)
+            start(work.url(given))
         else if (settings.last && work.open(settings.last))
             preview(work.current)
         if (!work.current) {
@@ -412,7 +412,7 @@ ApplicationWindow {
                     elide: Text.ElideRight
                     color: work.problem ? Theme.text : Theme.faint
                     text: work.problem ? (work.problemLine ? qsTr("%1, line %2: %3").arg(work.problemName).arg(work.problemLine).arg(work.problem) : work.problem)
-                        : again.running ? qsTr("That change needed the preview to load again.")
+                        : again.running ? qsTr("The preview crashed and is back.")
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())
                         : qsTr("No preview")
                 }

@@ -1,6 +1,7 @@
 # Facet
 
-**In the making.** It works on the Mac, built from source. There is no release yet.
+**In the making.** The first releases are for the Mac:
+[download](https://github.com/deveshrai/facet/releases).
 
 An editor for Qt Quick interfaces with a live preview. You change the QML, and the interface changes
 as you watch, without a build. The Mac comes first; Android, Windows and Linux are to follow.
@@ -13,13 +14,13 @@ its own: you won't need Quarry to use it.
 
 ## What it does now
 
-- **Live preview.** What you type shows a moment later, saved or not. The app stays on the page it was on, and
-  its counters and other values stay.
+- **Live preview.** What you type shows a moment later, saved or not. The app stays where it was: its
+  counters, texts, tabs and scroll positions.
 - **All files of a folder.** Edit a component or a singleton, and the page that uses it follows. No
   CMake and no build: open the folder with the QML files.
 - **Phone, tablet or window**, in light or dark.
 - **Mistakes** are marked in the text, and the preview goes on with the last version that worked.
-- **A preview that hangs or crashes** leaves the editor alone. It has a process of its own.
+- **A preview that crashes** comes back where it was, and leaves the editor alone. It has a process of its own.
 - Tabs, undo for each file, find, comments, indenting, and files changed by other programs.
 
 **What it can't show yet:** files that need types written in C++. An app that keeps its data in C++ shows
@@ -40,9 +41,14 @@ Your files stay plain QML. Facet adds nothing to them, so any other editor can o
 [docs/PLAN.md](docs/PLAN.md) has the steps and the open questions, and the
 [issues](https://github.com/deveshrai/facet/issues) follow them.
 
+## Installing
+
+Open the disk image and drag Facet to Applications. It isn't signed by Apple, so the Mac refuses it the first
+time: open *System Settings › Privacy & Security*, scroll down and choose *Open Anyway*.
+
 ## Building
 
-It needs Qt 6.12, whose hot reload it is made of.
+It needs Qt 6.12.
 
     cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=~/Qt/6.12.0/macos
     cmake --build build

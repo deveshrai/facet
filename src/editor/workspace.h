@@ -47,6 +47,7 @@ public:
     void setTextSize(qreal s);
     Session *session() { return &m_session; }
 
+    Q_INVOKABLE QUrl url(const QString &path) const; // of a path as given on the command line
     Q_INVOKABLE bool open(const QUrl &fileOrFolder);
     Q_INVOKABLE void openSample();
     Q_INVOKABLE void openName(const QString &name);
@@ -77,7 +78,7 @@ signals:
     void previewedChanged();
     void runningChanged();
     void problemChanged();
-    void loadedAgain();
+    void crashedAndBack();
     void fontChanged();
 
 private:

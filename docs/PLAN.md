@@ -2,11 +2,15 @@
 
 ## What it is built on
 
-**Hot reload in Qt 6.12.** Qt has had a service for previews for years: a program started with it takes
-changed QML files over a connection. Since 6.12 it compares the new file with what is running and changes
-only the difference. Objects stay alive, and the app stays on the page it was on. Some
-changes still rebuild part of the scene, and a few can't be applied at all; then Qt says so, and the scene has
-to be loaded again. ([Qt's article](https://www.qt.io/blog/hot-reload-in-qt-6.12))
+**Loading again, with the state kept.** The preview starts the changed file next to the old one, gives it what
+the app had made of itself, and swaps them. What you see is always what a fresh start would show.
+
+**Qt's preview service** brings the changed files into the preview, also unsaved ones. Since 6.12 it can change
+a running app in place, too ([hot reload](https://www.qt.io/blog/hot-reload-in-qt-6.12)). Facet uses that only
+where starting again would lose something: pages pushed on a stack. It was meant to be the way for everything,
+but in 150 random edits to one of Quarry's samples it crashed 4 times, and 7 of 15 pictures differed
+from a fresh start: backgrounds of controls went missing and drawn paths stayed as they were. For running
+apps with their own C++ it is still the only way.
 
 **Qt's own libraries for QML.** They are part of Qt, under the LGPL or GPL:
 
@@ -47,12 +51,14 @@ looked at.
 
 Measured on 27 December 2026, on a Mac with an M3.
 
-- **It's fast.** A change of a color was in the running preview after 4 to 44 ms. The editor waits 80 ms for a
-  pause in the typing first.
+- **It's fast.** A change shows 5 ms later in a small file, and in under half a second in the largest of
+  Quarry's samples. The editor waits 80 ms for a pause in the typing first.
 - **State stays**, also when an item is added, a component in another file changes, or a singleton does.
 - **Mistakes are harmless.** Text that can't be read isn't sent. A name that doesn't exist is reported with
   its line, and the next right version is taken up in place.
-- **After a hang** a new preview is there in about half a second. After a crash, the next change starts one.
+- **It's right.** 1,000 random edits to four samples: no crash, and all 100 comparisons with a fresh start the
+  same (`tests/soak.cpp`).
+- **After a hang** a new preview is there in about half a second. After a crash it comes back by itself.
 - **No build is needed.** `pragma Singleton` normally needs a `qmldir` that CMake writes. Facet makes up its
   lines, so Quarry's Barista and Weather run straight from their folders.
 - **C++ types are the limit.** Of seven Quick samples, those two run, two show without their

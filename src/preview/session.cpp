@@ -58,9 +58,19 @@ Session::Session(const QString &program, QObject *parent)
         if (m_state == Stopped && !crashed)
             return;
         setState(Stopped);
-        m_crashed = crashed;
-        if (crashed)
-            setProblem(tr("The preview crashed. It starts again with the next change."));
+        if (!crashed)
+            return; // it was closed
+        if (m_since.elapsed() > 10000)
+            m_crashes = 0; // it had been well
+        if (++m_crashes < 3) {
+            if (m_crashes == 2)
+                m_kept = {}; // perhaps that's what it can't take
+            m_restart.start(); // where it was, and hopefully for longer
+            emit crashedAndBack();
+        } else {
+            m_fromViewer = tr("The preview crashes. It starts again with the next change.");
+            check();
+        }
     });
     m_restart.setSingleShot(true);
     m_restart.setInterval(0);
@@ -80,8 +90,13 @@ void Session::setState(State s)
 void Session::setProblem(const QString &message)
 {
     static const QRegularExpression place(R"(^((?:qrc|file):[^\n]*?):(\d+)(?::\d+)?:\s*)"_L1);
-    const auto m = place.match(message);
-    const QString text = m.hasMatch() ? message.mid(m.capturedEnd()).section('\n', 0, 0) : message.section('\n', 0, 0);
+    // "Main.qml: Type Part unavailable", then "Part.qml: ...", which is the reason: the last one.
+    QString said = message;
+    for (const QString &line : message.split('\n', Qt::SkipEmptyParts))
+        if (place.match(line).hasMatch())
+            said = line;
+    const auto m = place.match(said);
+    const QString text = m.hasMatch() ? said.mid(m.capturedEnd()).section('\n', 0, 0) : said.section('\n', 0, 0);
     const int line = m.hasMatch() ? m.captured(2).toInt() : 0;
     const QString where = m.hasMatch() ? QUrl(m.captured(1)).toLocalFile() : QString();
     if (text == m_problem && line == m_line && where == m_where)
@@ -96,6 +111,8 @@ void Session::show(const QString &file, const QRect &geometry)
 {
     m_file = file;
     m_geometry = geometry;
+    m_kept = {};
+    m_crashes = 0;
     restart();
 }
 
@@ -103,19 +120,18 @@ void Session::restart()
 {
     stop();
     ++m_run;
-    m_crashed = false;
     m_fromViewer.clear();
     check();
     m_loaded = false;
     // Local sockets have short names at most, so they go to the folder for temporary files.
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+    m_base = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + u"/facet-%1-%2"_s.arg(QCoreApplication::applicationPid()).arg(m_run);
     m_server.close();
-    if (!m_server.listen(base + "c"_L1)) {
+    if (!m_server.listen(m_base + "c"_L1)) {
         setProblem(tr("The preview can't start: %1").arg(m_server.errorString()));
         return;
     }
-    m_link = std::make_unique<PreviewLink>(base + "p"_L1, [this](const QString &p, QByteArray *c) { return contents(p, c); },
+    m_link = std::make_unique<PreviewLink>(m_base + "p"_L1, [this](const QString &p, QByteArray *c) { return contents(p, c); },
                                            [this](const QString &p) { return entries(p); });
     connect(m_link.get(), &PreviewLink::connected, this, [this] {
         for (auto it = m_texts.cbegin(); it != m_texts.cend(); ++it)
@@ -126,8 +142,9 @@ void Session::restart()
         check();
     });
     connect(m_link.get(), &PreviewLink::cannotApply, this, [this](const QString &reason) {
-        emit loadedAgain(reason);
-        tell({{"do"_L1, "load"_L1}});
+        qInfo().noquote() << "Facet: not in place:" << reason;
+        m_kept = {};
+        m_restart.start();
     });
     setState(Starting);
     QStringList a{"--viewer"_L1, m_file, "--control"_L1, m_server.fullServerName(), "--run"_L1, QString::number(m_run)};
@@ -136,6 +153,7 @@ void Session::restart()
     if (testing)
         a << "--testing"_L1;
     a << m_link->argument();
+    m_since.start();
     m_starter->start(a);
 }
 
@@ -178,15 +196,20 @@ void Session::setText(const QString &file, const QString &text)
     }
     m_fromViewer.clear();
     check();
-    if (m_crashed)
+    if (m_crashes >= 3) {
+        m_crashes = 0;
         m_restart.start();
+    }
     if (m_state == Stopped || !m_link || !m_link->isConnected())
         return; // it gets everything when it connects
     m_link->send(file, t);
-    if (m_loaded)
-        m_link->apply();
-    else
-        tell({{"do"_L1, "load"_L1}}); // nothing there yet that could change
+    sendChange();
+}
+
+void Session::sendChange()
+{
+    m_link->send(m_base + 's', QByteArray::number(++m_stamp));
+    tell({{"do"_L1, "change"_L1}, {"stamp"_L1, QString(m_base + 's')}, {"number"_L1, m_stamp}});
 }
 
 void Session::forget(const QString &file)
@@ -197,7 +220,7 @@ void Session::forget(const QString &file)
     if (f.open(QIODevice::ReadOnly)) {
         if (const QByteArray now = f.readAll(); now != was && m_link && m_link->isConnected()) {
             m_link->send(file, now); // changes that were thrown away
-            m_link->apply();
+            sendChange();
         }
     }
     check();
@@ -210,9 +233,12 @@ void Session::setLook(const QSize &size, Scheme scheme)
     sendLook();
 }
 
-void Session::sendLook()
+void Session::sendLook(bool withState)
 {
-    tell({{"do"_L1, "look"_L1}, {"width"_L1, m_size.width()}, {"height"_L1, m_size.height()}, {"scheme"_L1, int(m_scheme)}});
+    QJsonObject o{{"do"_L1, "look"_L1}, {"width"_L1, m_size.width()}, {"height"_L1, m_size.height()}, {"scheme"_L1, int(m_scheme)}};
+    if (withState)
+        o["state"_L1] = m_kept;
+    tell(o);
 }
 
 void Session::ask(const QString &expression) { tell({{"do"_L1, "ask"_L1}, {"what"_L1, expression}}); }
@@ -231,9 +257,11 @@ void Session::tell(const QJsonObject &o)
 
 void Session::fromViewer(const QJsonObject &o)
 {
+    if (m_state == Stopped)
+        return; // last words
     const QString what = o["is"_L1].toString();
     if (what == "here"_L1) {
-        sendLook(); // before it shows anything
+        sendLook(true); // before it shows anything
     } else if (what == "loaded"_L1) {
         m_loaded = true;
         setState(Running);
@@ -244,6 +272,13 @@ void Session::fromViewer(const QJsonObject &o)
         setState(Running);
         m_fromViewer = o["why"_L1].toString();
         check();
+    } else if (what == "refused"_L1) { // what was there goes on
+        m_fromViewer = o["why"_L1].toString();
+        check();
+    } else if (what == "stacked"_L1) {
+        m_link->apply();
+    } else if (what == "state"_L1) {
+        m_kept = o["values"_L1].toObject();
     } else if (what == "answer"_L1) {
         emit answered(o["value"_L1]);
     }
@@ -251,6 +286,10 @@ void Session::fromViewer(const QJsonObject &o)
 
 bool Session::contents(const QString &path, QByteArray *out) const
 {
+    if (path == m_base + 's') {
+        *out = QByteArray::number(m_stamp);
+        return true;
+    }
     if (const auto it = m_texts.constFind(path); it != m_texts.cend()) {
         *out = *it;
         return true;
