@@ -17,6 +17,7 @@ public:
 
     void start(const QStringList &arguments);
     void stop();
+    void bringToFront();
 
 signals:
     void ended(bool crashed); // by itself, not through stop(). Android doesn't tell

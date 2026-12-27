@@ -48,6 +48,14 @@ public class ViewerActivity extends QtActivity
         context.startActivity(i);
     }
 
+    // Back sends it to the background. It is still as it was.
+    public static void bringToFront(Context context)
+    {
+        Intent i = new Intent(context, ViewerActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+        context.startActivity(i);
+    }
+
     public static void endSoon(Context context)
     {
         final int now = pid(context);

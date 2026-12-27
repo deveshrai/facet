@@ -210,6 +210,20 @@ private slots:
     }
 
     // The reason for a process of its own.
+    void outOfSight() // found on Android, where Back does it
+    {
+        QCOMPARE(ask("count = 8; count"_L1), QJsonValue(8));
+        QVERIFY(!s->hidden());
+        s->hideWindow();
+        QTRY_VERIFY_WITH_TIMEOUT(s->hidden(), 3000);
+        QCOMPARE(s->state(), Session::Running);
+        s->setText(file, with("#ff0000"_L1, "#00ff00"_L1)); // it goes on following
+        QVERIFY(until("shade"_L1, "#00ff00"_L1) >= 0);
+        s->bringToFront();
+        QTRY_VERIFY_WITH_TIMEOUT(!s->hidden(), 3000);
+        QCOMPARE(ask("count"_L1), QJsonValue(8));
+    }
+
     void backAfterACrash()
     {
         QCOMPARE(ask("count = 6; count"_L1), QJsonValue(6));

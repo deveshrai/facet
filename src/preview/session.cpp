@@ -84,6 +84,7 @@ void Session::setState(State s)
     if (m_state == s)
         return;
     m_state = s;
+    m_hidden = false;
     emit stateChanged();
 }
 
@@ -247,6 +248,14 @@ void Session::picture(const QString &file) { tell({{"do"_L1, "picture"_L1}, {"fi
 
 void Session::closeWindow() { tell({{"do"_L1, "close"_L1}}); }
 
+void Session::hideWindow() { tell({{"do"_L1, "hide"_L1}}); }
+
+void Session::bringToFront()
+{
+    m_starter->bringToFront();
+    tell({{"do"_L1, "front"_L1}});
+}
+
 void Session::crash() { tell({{"do"_L1, "crash"_L1}}); }
 
 void Session::tell(const QJsonObject &o)
@@ -277,6 +286,9 @@ void Session::fromViewer(const QJsonObject &o)
     } else if (what == "refused"_L1) { // what was there goes on
         m_fromViewer = o["why"_L1].toString();
         check();
+    } else if (what == "hidden"_L1 || what == "shown"_L1) {
+        m_hidden = what == "hidden"_L1;
+        emit stateChanged();
     } else if (what == "stacked"_L1) {
         m_link->apply();
     } else if (what == "state"_L1) {

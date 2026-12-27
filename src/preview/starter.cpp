@@ -28,7 +28,15 @@ void Starter::stop() // Session has asked it to quit. This is for one that hangs
                                        QNativeInterface::QAndroidApplication::context().object());
 }
 
+void Starter::bringToFront()
+{
+    QJniObject::callStaticMethod<void>("io/github/deveshrai/facet/ViewerActivity", "bringToFront", "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
+}
+
 #else
+
+void Starter::bringToFront() {} // the viewer can do that itself
 
 void Starter::start(const QStringList &arguments)
 {

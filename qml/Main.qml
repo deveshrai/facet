@@ -310,12 +310,14 @@ ApplicationWindow {
                     ToolTip.text: qsTr("Light or dark, in the preview")
                 }
                 Tool {
-                    strong: !work.running || work.previewed !== work.current?.path
+                    strong: !work.running || work.hidden || work.previewed !== work.current?.path
                     text: work.running && !strong ? qsTr("Stop") : qsTr("Preview")
                     enabled: !!work.current
                     onClicked: {
                         window.started = true
-                        if (strong)
+                        if (work.running && work.hidden && work.previewed === work.current.path)
+                            work.showPreview()
+                        else if (strong)
                             window.preview(work.current)
                         else
                             work.stopPreview()
@@ -449,6 +451,7 @@ ApplicationWindow {
                     color: work.problem ? Theme.text : Theme.faint
                     text: work.problem ? (work.problemLine ? qsTr("%1, line %2: %3").arg(work.problemName).arg(work.problemLine).arg(work.problem) : work.problem)
                         : again.running ? qsTr("The preview crashed and is back.")
+                        : work.hidden ? qsTr("%1 is in the preview, which is out of sight.").arg(work.previewed.split("/").pop())
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())
                         : qsTr("No preview")
                 }

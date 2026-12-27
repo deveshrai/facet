@@ -22,6 +22,7 @@ class Workspace : public QObject
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
     Q_PROPERTY(QString previewed READ previewed NOTIFY previewedChanged)
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    Q_PROPERTY(bool hidden READ hidden NOTIFY runningChanged) // it runs, but out of sight
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString problemName READ problemName NOTIFY problemChanged)
     Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged)
@@ -41,6 +42,7 @@ public:
     bool modified() const;
     QString previewed() const { return m_previewed; }
     bool running() const { return m_session.state() != Session::Stopped; }
+    bool hidden() const { return m_session.hidden(); }
     QString problem() const { return m_problem.isEmpty() ? m_session.problem() : m_problem; }
     QString problemName() const;
     int problemLine() const { return m_problem.isEmpty() ? m_session.problemLine() : 0; }
@@ -66,6 +68,7 @@ public:
     Q_INVOKABLE bool saveAll();
 
     Q_INVOKABLE void preview(File *f, const QRect &geometry); // null: the same one again
+    Q_INVOKABLE void showPreview() { m_session.bringToFront(); }
     Q_INVOKABLE void stopPreview() { m_session.stop(); }
     Q_INVOKABLE void look(int width, int height, int scheme);
 

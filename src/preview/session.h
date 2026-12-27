@@ -33,6 +33,8 @@ public:
     ~Session() override;
 
     State state() const { return m_state; }
+    bool hidden() const { return m_hidden; } // it runs, but nobody sees it
+    void bringToFront();
     QString problem() const { return m_problem; } // empty: what is shown is what is written
     int problemLine() const { return m_line; }
     QString problemFile() const { return m_where; }
@@ -52,6 +54,7 @@ public:
     void ask(const QString &expression);
     void crash();
     void closeWindow(); // as its close button does
+    void hideWindow();
     void picture(const QString &file); // answered when it's there
     bool testing = false;
 
@@ -92,6 +95,7 @@ private:
     QString m_base; // of the names of this viewer's sockets
     QJsonObject m_kept; // what the app has made of itself, for after a crash
     State m_state = Stopped;
+    bool m_hidden = false;
     bool m_loaded = false; // the viewer has something on screen
     QTimer m_restart;
 };

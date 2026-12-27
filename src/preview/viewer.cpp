@@ -68,6 +68,8 @@ public:
         if (m_app)
             State::restore(m_app->root, m_app->singletons, m_saved);
         qApp->installEventFilter(this);
+        // Sent to the background on Android, or minimized. Nothing runs there, so say it now.
+        connect(qApp, &QGuiApplication::applicationStateChanged, this, &Viewer::noteVisible);
     }
 
     ~Viewer() override
@@ -81,6 +83,9 @@ public:
     bool eventFilter(QObject *, QEvent *e) override
     {
         switch (e->type()) {
+        case QEvent::Expose: case QEvent::Hide: case QEvent::WindowStateChange:
+            QTimer::singleShot(0, this, &Viewer::noteVisible);
+            break;
         case QEvent::MouseButtonRelease: case QEvent::TouchEnd: case QEvent::KeyRelease: case QEvent::Wheel:
             m_note.start(); // someone did something
             break;
@@ -188,7 +193,10 @@ private:
             w->setGeometry(m_geometry);
         if (!m_size.isEmpty())
             w->resize(m_size);
-        w->show();
+        if (m_hidden)
+            w->showMinimized(); // where the one before was
+        else
+            w->show();
 #endif
         fit();
         if (active)
@@ -222,6 +230,18 @@ private:
                 return; // or a later one already: then its message is on the way too
         }
         qWarning("Facet: the changed files are late");
+    }
+
+    void noteVisible()
+    {
+        const QWindow *w = window();
+        const Qt::ApplicationState s = qApp->applicationState();
+        const bool hidden = w && (!w->isVisible() || w->windowStates() & Qt::WindowMinimized
+                                  || (m_mobile && (s == Qt::ApplicationHidden || s == Qt::ApplicationSuspended)));
+        if (hidden == m_hidden)
+            return;
+        m_hidden = hidden;
+        tell({{"is"_L1, hidden ? "hidden"_L1 : "shown"_L1}});
     }
 
     void noteState()
@@ -265,6 +285,12 @@ private:
                 m_saved = o["state"_L1].toObject();
             if (QWindow *w = window(); w && !m_size.isEmpty())
                 w->resize(m_size);
+        } else if (what == "front"_L1) {
+            if (QWindow *w = window()) {
+                if (w->windowStates() & Qt::WindowMinimized || !w->isVisible())
+                    w->showNormal();
+                w->raise();
+            }
         } else if (what == "quit"_L1) {
             qApp->quit();
         } else if (!m_testing) {
@@ -272,6 +298,9 @@ private:
         } else if (what == "picture"_L1) {
             QQuickWindow *w = window();
             tell({{"is"_L1, "answer"_L1}, {"value"_L1, w && w->grabWindow().save(o["file"_L1].toString())}});
+        } else if (what == "hide"_L1) {
+            if (window())
+                window()->showMinimized();
         } else if (what == "close"_L1) {
             if (window())
                 window()->close();
@@ -296,6 +325,12 @@ private:
     const QUrl m_url;
     const int m_run;
     const bool m_testing;
+#ifdef Q_OS_ANDROID
+    static constexpr bool m_mobile = true;
+#else
+    static constexpr bool m_mobile = false;
+#endif
+    bool m_hidden = false;
     QRect m_geometry;
     QSize m_size;
     QJsonObject m_saved;
