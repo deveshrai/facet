@@ -4,7 +4,8 @@
 also builds and runs on Android, where you can make it with Quarry: *File › Open from Git Link…*
 
 An editor for Qt Quick interfaces with a live preview. You change the QML, and the interface changes
-as you watch, without a build. The Mac comes first; Android, Windows and Linux are to follow.
+as you watch, without a build. There are downloads for the Mac and,
+still new, Android; Windows and Linux are to follow.
 
 ![Facet on the Mac, with one of Quarry's samples and its preview](docs/facet-mac.png)
 
@@ -43,8 +44,12 @@ Your files stay plain QML. Facet adds nothing to them, so any other editor can o
 
 ## Installing
 
-Open the disk image and drag Facet to Applications. It isn't signed by Apple, so the Mac refuses it the first
+**Mac:** Open the disk image and drag Facet to Applications. It isn't signed by Apple, so the Mac refuses it the first
 time: open *System Settings › Privacy & Security*, scroll down and choose *Open Anyway*.
+
+**Android** (arm64): Open the APK on the device and allow your browser or file manager to install it. If you have
+built Facet with Quarry on the same device, uninstall that one first: it is signed with another key. To open folders
+such as Documents, Facet asks for *All files access*.
 
 ## Building
 
@@ -56,6 +61,7 @@ It needs Qt 6.12.
     open build/facet.app
 
 `tools/make-dmg.sh ~/Qt/6.12.0/macos` makes a disk image with an app that needs no Qt.
+`tools/make-apk.sh` makes the Android package; its first lines say what it needs.
 
 ## License
 

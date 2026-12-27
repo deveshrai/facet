@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.1.1 LANGUAGES CXX)
+project(Facet VERSION 0.1.2 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 

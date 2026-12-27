@@ -8,6 +8,12 @@ shared libraries, which you may replace with your own build.
 
 - **Mac:** The Qt Company's own build, unchanged, without its FFmpeg plugin. Source:
   <https://download.qt.io/official_releases/qt/6.12/6.12.0/>
+- **Android:** built from the same source with the patches and scripts in
+  <https://github.com/deveshrai/quarry> (`patches/`, `scripts/build-qt-android.sh`).
 
 Qt itself contains other open-source parts (FreeType, HarfBuzz, PCRE2, libpng, zlib and more), listed with
 their licenses at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
+
+**The Android package** also has OpenSSL 3, Apache-2.0, © The OpenSSL Project Authors; LLVM's C++ library (libc++),
+Apache-2.0 with the LLVM exceptions; and AndroidX libraries, Apache-2.0
+(<https://www.apache.org/licenses/LICENSE-2.0>).

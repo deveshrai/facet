@@ -1,5 +1,10 @@
 # Facet's changes
 
+## 0.1.2
+
+- An APK for Android, for arm64 devices. The editor and the preview share the screen where Android can do that.
+- Nothing has changed for the Mac: [0.1.1](https://github.com/deveshrai/facet/releases/tag/v0.1.1) is the newest there.
+
 ## 0.1.1
 
 - Previewing another file takes a moment instead of a new start: it opens in the preview that's there.
