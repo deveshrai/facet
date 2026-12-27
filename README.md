@@ -1,17 +1,19 @@
 # Facet
 
+![Facet: a QML editor for Mac and Android, with a live preview](docs/banner.jpg)
+
 **In the making.** [Download](https://github.com/deveshrai/facet/releases) it for the Mac or Android. On Android
 you can also make it yourself with Quarry: *File › Open from Git Link…*
 
 An editor for Qt Quick interfaces with a live preview. You change the QML, and the interface changes
-as you watch, without a build. There are downloads for the Mac and,
-still new, Android; Windows and Linux are to follow.
+as you watch, without a build. It runs on the Mac and, still new and little tested, on Android. Windows and
+Linux are to follow.
 
 ![Facet on the Mac, with one of Quarry's samples and its preview](docs/facet-mac.png)
 
 A facet is a face cut into a stone and polished. Facet comes from
-[Quarry](https://github.com/deveshrai/quarry), the Qt IDE for Android, but it will be an app of
-its own: you won't need Quarry to use it.
+[Quarry](https://github.com/deveshrai/quarry), the Qt IDE for Android, but it is an app of
+its own: you don't need Quarry to use it.
 
 ## What it does now
 
