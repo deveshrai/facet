@@ -76,6 +76,7 @@ public:
     {
         m_control.disconnect();
         m_old.reset();
+        m_message.reset();
         m_app.reset();
         delete m_host;
     }
@@ -138,6 +139,8 @@ private:
         }
         if (!app->root) {
             tell({{"is"_L1, m_app ? "refused"_L1 : "failed"_L1}, {"why"_L1, app->component->errorString()}});
+            if (!m_app)
+                sayWhy(app->component->errorString());
             return false;
         }
         app->singletons = singletons(app->engine.get());
@@ -156,9 +159,63 @@ private:
         return true;
     }
 
+    // Nothing to show yet. A window that says so, not an empty place: on Android that would look
+    // as if the preview hung, and after a while Android would take it for that, too.
+    void sayWhy(const QString &errors)
+    {
+        const QStringList lines = errors.split('\n', Qt::SkipEmptyParts);
+        const QString folder = m_url.adjusted(QUrl::RemoveFilename).toString();
+        const QString why = lines.isEmpty() ? QString() : QString(lines.last()).remove(folder);
+        if (m_message) {
+            m_message->root->setProperty("why", why);
+            return;
+        }
+        auto message = std::make_unique<App>();
+        message->component = std::make_unique<QQmlComponent>(message->engine.get());
+        message->component->setData(R"(import QtQuick
+Window {
+    property string why
+    width: 390; height: 640
+    color: "#12181f"
+    Column {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 40, 420)
+        spacing: 12
+        Text { width: parent.width; text: qsTr("This can't be shown yet"); color: "#e3e8ee"; font.pixelSize: 20; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
+        Text { width: parent.width; text: why; color: "#ff8a80"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
+    }
+})", m_url.resolved(QUrl("facet-message.qml"_L1)));
+        message->root = message->component->createWithInitialProperties({{"why"_L1, why}});
+        QQuickWindow *w = message->window();
+        if (!w) {
+            qWarning().noquote() << "Facet:" << message->component->errorString();
+            return;
+        }
+        w->setTitle(m_url.fileName());
+        w->setProperty("_q_showWithoutActivating", true);
+        m_message = std::move(message);
+        present(w);
+    }
+
+    void present(QQuickWindow *w)
+    {
+#ifdef Q_OS_ANDROID
+        w->showMaximized();
+#else
+        if (m_geometry.isValid())
+            w->setGeometry(m_geometry);
+        if (!m_size.isEmpty())
+            w->resize(m_size);
+        if (m_hidden)
+            w->showMinimized(); // where the one before was
+        else
+            w->show();
+#endif
+    }
+
     void takeOver(std::unique_ptr<App> app)
     {
-        m_old = std::move(m_app); // one that is still waiting there goes now
+        m_old = m_message ? std::move(m_message) : std::move(m_app); // one that is still waiting there goes now
         m_app = std::move(app);
         QQuickWindow *before = m_old && m_old->window() ? m_old->window() : m_host.data();
         if (before && before->isVisible())
@@ -186,18 +243,7 @@ private:
             m_old.reset();
             return; // something without a window: nothing to see, and nothing wrong
         }
-#ifdef Q_OS_ANDROID
-        w->showMaximized();
-#else
-        if (m_geometry.isValid())
-            w->setGeometry(m_geometry);
-        if (!m_size.isEmpty())
-            w->resize(m_size);
-        if (m_hidden)
-            w->showMinimized(); // where the one before was
-        else
-            w->show();
-#endif
+        present(w);
         fit();
         if (active)
             w->requestActivate();
@@ -216,7 +262,10 @@ private:
             i->setSize(m_host->size());
     }
 
-    QQuickWindow *window() const { return m_app && m_app->window() ? m_app->window() : m_host.data(); }
+    QQuickWindow *window() const
+    {
+        return m_message ? m_message->window() : m_app && m_app->window() ? m_app->window() : m_host.data();
+    }
 
     // The changed files come another way than the message about them. This one comes last.
     void waitForFiles(const QJsonObject &o)
@@ -339,6 +388,7 @@ private:
     QLocalSocket m_control;
     QPointer<QQuickWindow> m_host; // for files that begin with an item, not a window
     std::unique_ptr<App> m_app, m_old;
+    std::unique_ptr<App> m_message; // there instead, as long as the file has never worked
 };
 
 } // namespace

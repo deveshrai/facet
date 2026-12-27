@@ -136,6 +136,14 @@ private slots:
         s->setText(file, with("color: \"#ff0000\""_L1, "colour: \"#ff0000\""_L1));
         s->show(file);
         QTRY_VERIFY_WITH_TIMEOUT(!s->problem().isEmpty(), 15000);
+        // It says so in a window, instead of having none.
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 5000);
+        QSignalSpy spy(s.get(), &Session::answered);
+        s->picture(dir.filePath("message.png"_L1));
+        QVERIFY(spy.wait(3000));
+        QCOMPARE(spy.first().first().toJsonValue(), QJsonValue(true));
+        if (const QString to = qEnvironmentVariable("FACET_PICTURES"); !to.isEmpty())
+            QFile::copy(dir.filePath("message.png"_L1), to + "/message.png"_L1);
         s->setText(file, page);
         QTRY_COMPARE_WITH_TIMEOUT(s->problem(), QString(), 5000);
         QVERIFY(until("shade"_L1, "#ff0000"_L1) >= 0);

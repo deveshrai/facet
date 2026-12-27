@@ -3,6 +3,7 @@
 ## 0.1.1
 
 - *Undo* and *Redo* in the menu are no longer grey when there is something to undo.
+- A file with a mistake from the start has a preview that says what's wrong, instead of none.
 - Android, built from source: a menu, the folder's files in a drawer on phones, folders in the shared storage,
   and a preview that starts again
   properly. Back puts it out of sight, and *Preview* brings it back as it was.
