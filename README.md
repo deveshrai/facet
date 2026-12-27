@@ -54,7 +54,8 @@ built Facet with Quarry on the same device, uninstall that one first: it is sign
 such as Documents, Facet asks for *All files access*.
 
 **Googlebook OS** is built on Android, so the same APK is meant for Googlebooks with an arm64 processor, such as the
-Snapdragon in Dell's and HP's. That hasn't been tried yet. There is no version for the ones with Intel processors.
+Snapdragon in Dell's and HP's. That hasn't been tried yet. For the ones with Intel processors there is no download for now:
+[build it from source](#for-googlebooks-with-intel-processors).
 
 ## Building
 
@@ -67,6 +68,23 @@ It needs Qt 6.12.
 
 `tools/make-dmg.sh ~/Qt/6.12.0/macos` makes a disk image with an app that needs no Qt.
 `tools/make-apk.sh` makes the Android package; its first lines say what it needs.
+
+### For Googlebooks with Intel processors
+
+On a Mac or Linux computer, with Android's SDK and NDK:
+
+1. In Qt's installer, choose *Android* under Qt 6.12.0, besides the Qt for your computer, and
+   *Qt Multimedia* if your previews play sound or video.
+2. Make a key to sign with, once. It asks for a password; put the same one in a file, `password.txt`:
+
+       keytool -genkeypair -keystore my.keystore -alias facet -keyalg RSA -keysize 4096 -validity 36500
+
+3. Build with Qt's `android_x86_64` folder, and install the APK from `dist/`:
+
+       tools/make-apk.sh ~/Qt/6.12.0/android_x86_64 ~/Qt/6.12.0/macos my.keystore password.txt
+
+It builds that way, but the result hasn't been run on an Intel Googlebook yet. Please
+[tell](https://github.com/deveshrai/facet/issues) how it goes.
 
 ## License
 
