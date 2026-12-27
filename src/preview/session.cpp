@@ -245,6 +245,8 @@ void Session::ask(const QString &expression) { tell({{"do"_L1, "ask"_L1}, {"what
 
 void Session::picture(const QString &file) { tell({{"do"_L1, "picture"_L1}, {"file"_L1, file}}); }
 
+void Session::closeWindow() { tell({{"do"_L1, "close"_L1}}); }
+
 void Session::crash() { tell({{"do"_L1, "crash"_L1}}); }
 
 void Session::tell(const QJsonObject &o)

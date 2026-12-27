@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.1.0 LANGUAGES CXX)
+project(Facet VERSION 0.1.1 LANGUAGES CXX)
+# What Android compares to tell a newer version.
+math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
 # The hot reload Facet is built on came with Qt 6.12, and it uses private parts of Qt.
+set(QT_NO_PRIVATE_MODULE_WARNING ON) # on purpose, and all of it in src/preview
 find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network QmlPrivate QmlDebugPrivate)
 qt_standard_project_setup(REQUIRES 6.12)
 
@@ -26,6 +29,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(editor STATIC)
 qt_add_qml_module(editor
     URI Facet
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Facet
     QML_FILES qml/Main.qml qml/Tool.qml qml/Theme.qml
     SOURCES
         src/editor/file.cpp src/editor/file.h
@@ -49,6 +53,9 @@ set_target_properties(facet PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     QT_ANDROID_PACKAGE_NAME io.github.deveshrai.facet
     QT_ANDROID_MIN_SDK_VERSION 28
+    QT_ANDROID_APP_NAME Facet
+    QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+    QT_ANDROID_VERSION_CODE ${FACET_VERSION_CODE}
 )
 # The viewer shows other people's QML, which may use any of these.
 qt_import_qml_plugins(facet)

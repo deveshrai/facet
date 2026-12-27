@@ -1,5 +1,11 @@
 # Facet's changes
 
+## 0.1.1
+
+- *Undo* and *Redo* in the menu are no longer grey when there is something to undo.
+- Android, built from source: a menu, the folder's files in a drawer on phones, folders in the shared storage,
+  and a preview that ends when it's closed and starts again properly.
+
 ## 0.1.0
 
 The first release, for the Mac.

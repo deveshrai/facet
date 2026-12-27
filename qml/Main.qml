@@ -152,8 +152,8 @@ ApplicationWindow {
     Action { id: save; text: qsTr("Save"); shortcut: StandardKey.Save; enabled: work.current?.modified ?? false; onTriggered: work.save(work.current) }
     Action { id: saveAll; text: qsTr("Save All"); shortcut: "Ctrl+Alt+S"; enabled: work.modified; onTriggered: work.saveAll() }
     Action { id: closeIt; text: qsTr("Close File"); shortcut: StandardKey.Close; enabled: !!work.current; onTriggered: window.closeFile(work.current) }
-    Action { id: undo; text: qsTr("Undo"); shortcut: StandardKey.Undo; enabled: editor.canUndo; onTriggered: editor.undo() }
-    Action { id: redo; text: qsTr("Redo"); shortcut: StandardKey.Redo; enabled: editor.canRedo; onTriggered: editor.redo() }
+    Action { id: undo; text: qsTr("Undo"); shortcut: StandardKey.Undo; enabled: work.current?.canUndo ?? false; onTriggered: editor.undo() }
+    Action { id: redo; text: qsTr("Redo"); shortcut: StandardKey.Redo; enabled: work.current?.canRedo ?? false; onTriggered: editor.redo() }
     Action { id: find; text: qsTr("Find…"); shortcut: StandardKey.Find; onTriggered: finder.show() }
     Action { id: findOn; text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
     Action { id: findBack; text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }

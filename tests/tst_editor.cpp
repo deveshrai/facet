@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -123,6 +124,25 @@ private slots:
         QCOMPARE(ask("count"_L1), QJsonValue(3));
         QVERIFY(read("Main.qml"_L1).contains("#204060")); // not saved, and yet shown
         picture("2-changed"_L1);
+    }
+
+    void undoIsOffered() // found on Android: it stayed grey in the menu
+    {
+        // What the menu goes by: a binding, so the changes have to be announced too.
+        QQmlComponent c(engine.get());
+        c.setData("import QtQml\nQtObject { required property var work; property bool undo: work.current.canUndo; property bool redo: work.current.canRedo }", {});
+        std::unique_ptr<QObject> menu(c.createWithInitialProperties({{"work", QVariant::fromValue(work)}}));
+        QVERIFY2(menu.get(), qPrintable(c.errorString()));
+        QVERIFY(menu->property("undo").toBool());
+        QVERIFY(!menu->property("redo").toBool());
+        while (menu->property("undo").toBool())
+            QVERIFY(QMetaObject::invokeMethod(text, "undo"));
+        QVERIFY(shown().contains("#204060"_L1));
+        QVERIFY(menu->property("redo").toBool());
+        while (menu->property("redo").toBool())
+            QVERIFY(QMetaObject::invokeMethod(text, "redo"));
+        QVERIFY(shown().contains("#7a2048"_L1));
+        QVERIFY(menu->property("undo").toBool());
     }
 
     void otherFileSameUndo()
@@ -369,6 +389,32 @@ private slots:
         QFETCH(QString, url);
         QFETCH(QString, path);
         QCOMPARE(Workspace::sharedPath(QUrl(url)), path);
+    }
+
+    void thePreviewIsClosed_data()
+    {
+        QTest::addColumn<QByteArray>("root");
+        QTest::newRow("window") << QByteArray("ApplicationWindow { visible: true; ");
+        QTest::newRow("item") << QByteArray("Rectangle { ");
+    }
+    void thePreviewIsClosed() // by hand; found on Android, where Back does it
+    {
+        QFETCH(QByteArray, root);
+        write("Closing.qml"_L1, "import QtQuick\nimport QtQuick.Controls.Basic\n" + root + "width: 200; height: 200 }\n");
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("Closing.qml"_L1))));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+        QTest::qWait(300);
+        for (int changed = 0; changed < 2; ++changed) { // also after a change, when it's another window
+            work->session()->setText(path("Closing.qml"_L1), QString::fromUtf8("import QtQuick\nimport QtQuick.Controls.Basic\n" + root + "width: 210; height: 200 }\n"));
+            QTest::qWait(500);
+        }
+        work->session()->closeWindow();
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Stopped, 3000);
+        QVERIFY(work->problem().isEmpty());
+        work->close(work->current());
+        QFile::remove(path("Closing.qml"_L1));
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
     }
 
     void theAppQuits()

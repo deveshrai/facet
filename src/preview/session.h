@@ -51,6 +51,7 @@ public:
     // For tests: the value of an expression in the running file.
     void ask(const QString &expression);
     void crash();
+    void closeWindow(); // as its close button does
     void picture(const QString &file); // answered when it's there
     bool testing = false;
 

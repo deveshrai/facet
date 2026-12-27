@@ -22,7 +22,11 @@ void Starter::start(const QStringList &arguments)
                                        QJniObject::fromString(arguments.join('\t')).object<jstring>());
 }
 
-void Starter::stop() {} // Session asks the viewer to quit
+void Starter::stop() // Session has asked it to quit. This is for one that hangs
+{
+    QJniObject::callStaticMethod<void>("io/github/deveshrai/facet/ViewerActivity", "endSoon", "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
+}
 
 #else
 

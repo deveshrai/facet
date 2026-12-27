@@ -17,6 +17,9 @@ class File : public QObject
     Q_PROPERTY(QString path READ path CONSTANT)
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
+    // TextArea has these too, but doesn't say when they change once it's given another document.
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoChanged)
 public:
     explicit File(const QString &path, QObject *parent = nullptr);
 
@@ -29,6 +32,8 @@ public:
     QString path() const { return m_path; }
     QString name() const;
     bool modified() const { return m_text.isModified(); }
+    bool canUndo() const { return m_text.isUndoAvailable(); }
+    bool canRedo() const { return m_text.isRedoAvailable(); }
     QString plain() const;
     QTextDocument *text() { return &m_text; }
     void setWrongLine(int line);
@@ -37,6 +42,7 @@ public:
 
 signals:
     void modifiedChanged();
+    void undoChanged();
     void changed(); // a moment after the typing pauses
 
 private:

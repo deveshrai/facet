@@ -19,6 +19,8 @@ File::File(const QString &path, QObject *parent)
             m_pause.start();
     });
     connect(&m_text, &QTextDocument::modificationChanged, this, &File::modifiedChanged);
+    connect(&m_text, &QTextDocument::undoAvailable, this, &File::undoChanged);
+    connect(&m_text, &QTextDocument::redoAvailable, this, &File::undoChanged);
 }
 
 QString File::name() const { return QFileInfo(m_path).fileName(); }

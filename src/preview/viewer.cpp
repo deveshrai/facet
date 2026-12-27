@@ -272,6 +272,9 @@ private:
         } else if (what == "picture"_L1) {
             QQuickWindow *w = window();
             tell({{"is"_L1, "answer"_L1}, {"value"_L1, w && w->grabWindow().save(o["file"_L1].toString())}});
+        } else if (what == "close"_L1) {
+            if (window())
+                window()->close();
         } else if (what == "crash"_L1) {
             abort();
         } else if (what == "ask"_L1 && m_app) {
