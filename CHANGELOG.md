@@ -1,5 +1,26 @@
 # Facet's changes
 
+## 0.2.0
+
+**Suggestions while you type**
+- A list opens below the cursor with what fits there: properties, signals, types, the values a property takes,
+  what an object has after a dot, your own ids, functions and components, and modules to import.
+- *Return* or *Tab* takes one, *Escape* closes the list, and *Ctrl+Space* opens it (Control+Space on a Mac). On
+  a touchscreen, tap one.
+- A type that needs another import brings it along.
+
+**New pages**
+- *New…* begins a file with one of 12 pages: blank, app window, tabs, side menu, list and details, gallery,
+  form, sign in, settings, dashboard, chat or welcome.
+
+**Components**
+- A toolbox beside the files has 100 of them in 13 groups, with a search. A click writes one at the cursor, as part of
+  the object there, with the imports it needs. *Undo* takes all of it back at once.
+
+**Also**
+- Facet has an icon.
+- Lines of the file before no longer stay on the screen when you write right after opening another one.
+
 ## 0.1.2
 
 - An APK for Android, for arm64 devices. The editor and the preview share the screen where Android can do that.

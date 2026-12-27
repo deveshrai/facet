@@ -26,6 +26,7 @@ class tst_Editor : public QObject
     QQuickWindow *window = nullptr;
     Workspace *work = nullptr;
     QQuickItem *text = nullptr;
+    int freshOnes = 0;
 
     QString path(const QString &name) const { return QFileInfo(dir.path()).canonicalFilePath() + '/' + name; }
     void write(const QString &name, const QByteArray &t)
@@ -464,6 +465,203 @@ private slots:
             picture("app-"_L1 + QFileInfo(a).fileName());
         }
         QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+    }
+
+    QObject *list() const { return window->findChild<QObject *>("suggestions"_L1); }
+    QStringList offered() const
+    {
+        QStringList n;
+        if (list() && list()->property("visible").toBool())
+            for (const QVariant &o : list()->property("offers").toList())
+                n << o.toMap()["name"_L1].toString();
+        return n;
+    }
+    void fresh(const QString &body)
+    {
+        const QString name = QString("Fresh%1.qml"_L1).arg(++freshOnes);
+        write(name, "import QtQuick\n\nRectangle {\n    id: page\n    width: 300; height: 300\n"_ba + body.toUtf8() + "}\n"_ba);
+        QVERIFY(QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path(name)))));
+        QTRY_COMPARE(work->current()->name(), name);
+        for (File *f : work->files()) // with what the test before has left
+            if (f != work->current())
+                work->close(f);
+        text->forceActiveFocus();
+    }
+
+    void suggestions()
+    {
+        fresh("    \n"_L1);
+        cursorTo("height: 300\n    "_L1);
+        put("Te"_L1);
+        QTRY_COMPARE(offered().value(0), "Text"_L1);
+        picture("s-1-type"_L1);
+        QTest::keyClick(window, Qt::Key_Return); // takes it, and the cursor is inside
+        QVERIFY2(shown().contains("    Text {\n        \n    }\n}"_L1), qPrintable(shown()));
+        put("anch"_L1);
+        QTRY_COMPARE(offered().value(0), "anchors"_L1);
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_COMPARE(offered().value(0), "fill"_L1); // goes on after the dot
+        picture("s-2-group"_L1);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(shown().contains("        anchors.centerIn: \n"_L1));
+        put("pa"_L1);
+        QTRY_COMPARE(offered().value(0), "parent"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(100);
+        QTest::keyClick(window, Qt::Key_Return); // there's nothing more to take: a new line
+        QVERIFY2(shown().contains("        anchors.centerIn: parent\n        \n"_L1), qPrintable(shown()));
+        put("text: \"hi\""_L1);
+        QTest::qWait(100);
+        QCOMPARE(offered(), QStringList());
+        QTest::keyClick(window, Qt::Key_Return);
+        put("horizontalAlignment: "_L1);
+        QTRY_COMPARE(offered().value(0), "Text.AlignLeft"_L1);
+        picture("s-3-values"_L1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(offered(), QStringList());
+        // Return doesn't take what nobody has chosen
+        QTest::keyClick(window, Qt::Key_Backspace);
+        put(" "_L1);
+        QTRY_VERIFY(!offered().isEmpty());
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(shown().contains("horizontalAlignment: \n"_L1));
+        QTRY_COMPARE(offered(), QStringList());
+        // Going elsewhere closes it
+        put("wi"_L1);
+        QTRY_COMPARE(offered().value(0), "width"_L1);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_COMPARE(offered(), QStringList());
+        // One step back is one step
+        const QString before = shown();
+        cursorTo("    wi"_L1);
+        QMetaObject::invokeMethod(list(), "suggest", Q_ARG(QVariant, true)); // Ctrl+Space
+        QTRY_VERIFY(!offered().isEmpty());
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(shown() != before);
+        QMetaObject::invokeMethod(text, "undo");
+        QCOMPARE(shown(), before);
+    }
+
+    // What is drawn is what a window drawn from nothing shows, also when typing goes on at once after
+    // another file was opened. Qt left the old file's text below the new one's.
+    void drawnAfresh_data()
+    {
+        QTest::addColumn<int>("wait");
+        QTest::newRow("at once") << 0;
+        QTest::newRow("after a frame") << 100;
+    }
+    void drawnAfresh()
+    {
+        QFETCH(int, wait);
+        QTest::keyClick(window, Qt::Key_Escape);
+        fresh(QString("    // a long line of another file, over all of the width\n"_L1).repeated(12));
+        QTest::qWait(300);
+        fresh("    \n"_L1);
+        if (wait)
+            QTest::qWait(wait);
+        cursorTo("height: 300\n    "_L1);
+        put("x"_L1);
+        QTest::qWait(300);
+        QTest::keyClick(window, Qt::Key_Escape);
+        const auto shot = [&] {
+            QTest::qWait(100);
+            const QRectF r = text->mapRectToScene(QRectF(60, 160, 500, 160)); // below its last line
+            const qreal k = window->effectiveDevicePixelRatio();
+            return window->grabWindow().copy(QRectF(r.topLeft() * k, r.size() * k).toRect());
+        };
+        const QImage i = shot();
+        const QColor paper = i.pixelColor(i.width() - 2, i.height() - 2);
+        int other = 0;
+        for (int y = 0; y < i.height(); y += 2)
+            for (int x = 0; x < i.width(); x += 2)
+                other += i.pixelColor(x, y) != paper;
+        if (const QString to = qEnvironmentVariable("FACET_PICTURES"); !to.isEmpty())
+            window->grabWindow().save(to + "/drawn-"_L1 + QTest::currentDataTag() + ".png"_L1);
+        QCOMPARE(other, 0);
+    }
+
+    void suggestsWithAnImport()
+    {
+        fresh("    \n"_L1);
+        cursorTo("height: 300\n    "_L1);
+        put("Slid"_L1);
+        QTRY_COMPARE(offered().value(0), "Slider"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY2(shown().startsWith("import QtQuick\nimport QtQuick.Controls\n\nRectangle {"_L1), qPrintable(shown()));
+        put("value: 0.5"_L1); // where the cursor is
+        QVERIFY2(shown().contains("    Slider {\n        value: 0.5\n    }"_L1), qPrintable(shown()));
+        QTRY_VERIFY2(work->problem().isEmpty(), qPrintable(work->problem() + work->problemName()));
+    }
+
+    void byMouse()
+    {
+        fresh("    \n"_L1);
+        cursorTo("height: 300\n    "_L1);
+        put("Rec"_L1);
+        QTRY_COMPARE(offered().value(0), "Rectangle"_L1);
+        auto *content = list()->property("contentItem").value<QQuickItem *>();
+        QTest::mouseClick(window, Qt::LeftButton, {}, content->mapToScene({60, 12}).toPoint());
+        QTRY_VERIFY2(shown().contains("    Rectangle {\n        \n    }"_L1), qPrintable(shown()));
+        QVERIFY(text->hasActiveFocus());
+        put("co"_L1); // goes on inside it
+        QVERIFY(shown().contains("        co\n"_L1));
+        QTRY_COMPARE(offered().value(0), "color"_L1);
+        // Elsewhere in the text: closed, and the cursor is there
+        QTest::mouseClick(window, Qt::LeftButton, {}, text->mapToScene({300, 15}).toPoint());
+        QTRY_COMPARE(offered(), QStringList());
+        QVERIFY(text->property("cursorPosition").toInt() <= 14);
+    }
+
+    void atTheEdges() // the list stays in the window
+    {
+        QString lines;
+        for (int i = 0; i < 60; ++i)
+            lines += QString("    property int a%1: %1 // %2\n"_L1).arg(i).arg(QString(90, u'x'));
+        fresh(lines + "    \n"_L1);
+        cursorTo("a59: 59 // "_L1 + QString(90, u'x') + "\n    "_L1);
+        put("w"_L1);
+        QTRY_VERIFY(!offered().isEmpty());
+        picture("s-4-below"_L1);
+        auto *area = list()->property("parent").value<QQuickItem *>();
+        QVERIFY(list()->property("y").toReal() >= 0 && list()->property("x").toReal() >= 0);
+        QVERIFY(list()->property("y").toReal() + list()->property("height").toReal() <= area->height());
+        QTest::keyClick(window, Qt::Key_Escape);
+    }
+
+    void toolbox()
+    {
+        fresh(""_L1);
+        cursorTo("height: 300"_L1);
+        QMetaObject::invokeMethod(window, "openTools");
+        QTest::qWait(200);
+        picture("t-1-toolbox"_L1);
+        const auto insert = [this](const QString &name) {
+            for (const QVariant &t : work->toolbox())
+                if (t.toMap()["name"_L1] == name)
+                    QMetaObject::invokeMethod(window, "insertTool", Q_ARG(QVariant, t.toMap()["index"_L1]));
+        };
+        insert(u"Button"_s);
+        insert(u"Slider"_s); // below the first
+        QVERIFY2(shown().contains("height: 300\n    Button {"_L1) && shown().indexOf("Slider {"_L1) > shown().indexOf("Button {"_L1), qPrintable(shown()));
+        QTRY_VERIFY2_WITH_TIMEOUT(work->running() && work->problem().isEmpty(), qPrintable(work->problem() + work->problemName()), 5000);
+        QTRY_COMPARE(ask("page.children.length"_L1), QJsonValue(2));
+        picture("t-2-inserted"_L1);
+        QMetaObject::invokeMethod(text, "undo");
+        QVERIFY(!shown().contains("Slider"_L1) && shown().contains("Button"_L1)); // all of one at once
+    }
+
+    void newFile()
+    {
+        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show");
+        QTest::qWait(300);
+        picture("n-1-new"_L1);
+        put("Shop"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(work->current()->name(), "Shop.qml"_L1);
+        QVERIFY(QFile::exists(path("Shop.qml"_L1)));
+        QTRY_COMPARE(work->previewed(), path("Shop.qml"_L1));
+        QTRY_VERIFY(text->hasActiveFocus());
     }
 
     void unsavedChangesStopTheClosing()

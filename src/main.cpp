@@ -2,6 +2,7 @@
 #include "viewer.h"
 
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 
@@ -13,7 +14,10 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("Facet");
     QCoreApplication::setOrganizationName("Facet");
-    QCoreApplication::setApplicationVersion("0.1");
+    QCoreApplication::setApplicationVersion(FACET_VERSION);
+#ifndef Q_OS_MACOS // it has the one of the bundle, with others for small sizes
+    app.setWindowIcon(QIcon(":/icons/facet.png"));
+#endif
     QQuickStyle::setStyle("Basic");
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

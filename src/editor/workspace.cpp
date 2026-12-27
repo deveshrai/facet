@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "workspace.h"
+#include "completer.h"
+#include "toolbox.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -7,6 +9,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -61,8 +64,15 @@ void Workspace::setEditor(QQuickTextDocument *e)
 {
     m_editor = e;
     if (m_current)
-        e->setTextDocument(m_current->text());
+        inEditor(m_current->text());
     emit editorChanged();
+}
+
+void Workspace::inEditor(QTextDocument *d)
+{
+    m_editor->setTextDocument(d);
+    // Qt keeps the lines of the document before it, and drew those below what is written next.
+    QMetaObject::invokeMethod(m_editor->parent(), "updateWholeDocument");
 }
 
 bool Workspace::modified() const
@@ -241,7 +251,7 @@ void Workspace::show(File *f)
         return;
     m_current = f;
     if (m_editor && f)
-        m_editor->setTextDocument(f->text());
+        inEditor(f->text());
     markProblem();
     emit currentChanged(f ? f->cursor : 0);
 }
@@ -254,7 +264,7 @@ void Workspace::close(File *f)
     if (f == m_current) {
         File *next = m_files.size() > 1 ? m_files[i > 0 ? i - 1 : 1] : nullptr;
         if (!next && m_editor)
-            m_editor->setTextDocument(new QTextDocument(this)); // the editor always needs one
+            inEditor(new QTextDocument(this)); // the editor always needs one
         show(next);
     }
     m_files.removeAt(i);
@@ -382,6 +392,140 @@ void Workspace::toggleComment(int from, int to)
         }
     }
     c.endEditBlock();
+}
+
+// The current text of a component in the folder, whether it's open or not.
+QString Workspace::componentText(const QString &path)
+{
+    for (File *f : std::as_const(m_files))
+        if (f->path() == path)
+            return f->plain();
+    const QDateTime saved = QFileInfo(path).lastModified();
+    auto &[when, text] = m_texts[path];
+    if (when != saved) {
+        QFile f(path);
+        text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        when = saved;
+    }
+    return text;
+}
+
+QVariantMap Workspace::offers(int position, const QString &composing, bool asked)
+{
+    if (!m_current || !m_current->path().endsWith(".qml"))
+        return {};
+    QString text = m_current->plain();
+    if (position < 0 || position > text.size())
+        return {};
+    text.insert(position, composing);
+    const QDir dir = QFileInfo(m_current->path()).dir();
+    QStringList components;
+    for (const QString &n : std::as_const(m_names))
+        if (const QFileInfo f(m_folder + '/' + n); f.suffix() == "qml" && f.dir() == dir && f.fileName()[0].isUpper() && f.filePath() != m_current->path())
+            components << f.completeBaseName();
+    Completer completer(text, components, [&](const QString &n) { return componentText(dir.filePath(n + ".qml")); });
+    const Completer::Result r = completer.at(position + int(composing.size()), asked);
+    static const char *kinds[] = {"property", "handler", "method", "type", "value", "id", "word", "module", "color"};
+    QVariantList list;
+    for (const Offer &o : r.offers)
+        list << QVariantMap{{"name", o.name}, {"detail", o.detail}, {"kind", kinds[o.kind]}, {"insert", o.insert}, {"module", o.import}};
+    return {{"from", r.from}, {"sure", r.sure}, {"list", list}, {"written", text.sliced(r.from, position + composing.size() - r.from)}};
+}
+
+int Workspace::take(int from, int to, const QVariantMap &offer)
+{
+    const QString text = m_current->plain();
+    QString insert = offer["insert"].toString();
+    // Further lines are as far in as this one.
+    const QTextBlock b = m_current->text()->findBlock(from);
+    qsizetype n = 0;
+    while (n < b.text().size() && b.text()[n].isSpace())
+        ++n;
+    insert.replace('\n', '\n' + b.text().left(n));
+    const qsizetype bar = insert.indexOf('|');
+    if (bar >= 0)
+        insert.remove(bar, 1);
+    QTextCursor c(m_current->text());
+    c.beginEditBlock();
+    c.setPosition(from);
+    c.setPosition(to, QTextCursor::KeepAnchor);
+    c.insertText(insert);
+    const QString module = offer["module"].toString();
+    const int more = module.isEmpty() ? 0 : insertImports(m_current->text(), text, {module});
+    c.endEditBlock();
+    return from + more + int(bar >= 0 ? bar : insert.size());
+}
+
+QVariantList Workspace::toolbox() const
+{
+    QVariantList r;
+    for (const Tool &t : Tool::all())
+        r << QVariantMap{{"group", t.group}, {"name", t.name}, {"about", t.about}, {"index", r.size()}};
+    return r;
+}
+
+int Workspace::insertComponent(int index, int position)
+{
+    if (!m_current || index < 0 || index >= Tool::all().size())
+        return position;
+    const Tool &t = Tool::all()[index];
+    return insertCode(m_current->text(), m_current->plain(), position, t.code, t.modules);
+}
+
+// The files in pages/. Their pictures are made by tests/pictures.cpp.
+static const struct { const char *file, *name, *about; } starters[] = {
+    {"Blank", QT_TRANSLATE_NOOP("Workspace", "Blank"), QT_TRANSLATE_NOOP("Workspace", "An empty page")},
+    {"AppWindow", QT_TRANSLATE_NOOP("Workspace", "App window"), QT_TRANSLATE_NOOP("Workspace", "A title bar, and pages that open")},
+    {"Tabs", QT_TRANSLATE_NOOP("Workspace", "Tabs"), QT_TRANSLATE_NOOP("Workspace", "A bar at the bottom")},
+    {"SideMenu", QT_TRANSLATE_NOOP("Workspace", "Side menu"), QT_TRANSLATE_NOOP("Workspace", "Slides in, or stays when wide")},
+    {"ListAndDetails", QT_TRANSLATE_NOOP("Workspace", "List and details"), QT_TRANSLATE_NOOP("Workspace", "With a search field")},
+    {"Gallery", QT_TRANSLATE_NOOP("Workspace", "Gallery"), QT_TRANSLATE_NOOP("Workspace", "Tiles that fit the width")},
+    {"Form", QT_TRANSLATE_NOOP("Workspace", "Form"), QT_TRANSLATE_NOOP("Workspace", "Fields that are checked")},
+    {"SignIn", QT_TRANSLATE_NOOP("Workspace", "Sign in"), QT_TRANSLATE_NOOP("Workspace", "Email and password")},
+    {"SettingsPage", QT_TRANSLATE_NOOP("Workspace", "Settings"), QT_TRANSLATE_NOOP("Workspace", "Switches in groups")},
+    {"Dashboard", QT_TRANSLATE_NOOP("Workspace", "Dashboard"), QT_TRANSLATE_NOOP("Workspace", "Cards with numbers and bars")},
+    {"Chat", QT_TRANSLATE_NOOP("Workspace", "Chat"), QT_TRANSLATE_NOOP("Workspace", "Messages and a line to write")},
+    {"Welcome", QT_TRANSLATE_NOOP("Workspace", "Welcome"), QT_TRANSLATE_NOOP("Workspace", "Pages to swipe, for the first start")},
+};
+
+QVariantList Workspace::pages() const
+{
+    QVariantList r;
+    for (const auto &s : starters)
+        r << QVariantMap{{"name", tr(s.name)}, {"about", tr(s.about)}, {"file", s.file},
+                         {"picture", QStringLiteral("qrc:/qt/qml/Facet/pages/pictures/%1.png").arg(s.file)}};
+    return r;
+}
+
+QString Workspace::freeName(const QString &like) const
+{
+    const QDir dir(m_folder);
+    QString n = like;
+    for (int i = 2; dir.exists(n + ".qml"); ++i)
+        n = like + QString::number(i);
+    return n;
+}
+
+QString Workspace::newFile(const QString &name, int page)
+{
+    static const QRegularExpression good("^[A-Z][A-Za-z0-9_]*$");
+    if (!good.match(name).hasMatch())
+        return tr("A name begins with a capital letter and has only letters, digits and _");
+    const QString path = m_folder + '/' + name + ".qml";
+    if (QFile::exists(path))
+        return tr("There is a %1 already").arg(name + ".qml");
+    QFile from(QStringLiteral(":/qt/qml/Facet/pages/%1.qml").arg(starters[qBound(0, page, int(std::size(starters)) - 1)].file)), to(path);
+    // NewOnly: it may have come about in this moment
+    if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return tr("Can't make %1: %2").arg(name + ".qml", to.errorString());
+    const QByteArray t = from.readAll();
+    const bool written = to.write(t) == t.size() && to.flush();
+    to.close();
+    if (!written)
+        return tr("Can't write %1: %2").arg(name + ".qml", to.errorString());
+    list();
+    openFile(path);
+    return {};
 }
 
 int Workspace::find(const QString &what, int from, bool back) const

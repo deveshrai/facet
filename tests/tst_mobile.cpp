@@ -32,12 +32,13 @@ class tst_Mobile : public QObject
         QQuickItem *from = in ? in : window->contentItem()->parentItem() ? window->contentItem()->parentItem() : window->contentItem();
         QList<QQuickItem *> all{window->contentItem()};
         Q_UNUSED(from)
+        QQuickItem *found = nullptr; // the furthest in: a drawer's is over the others
         for (qsizetype i = 0; i < all.size(); ++i) {
             if (all[i]->isVisible() && all[i]->property("text").toString() == t && all[i]->inherits("QQuickAbstractButton"))
-                return all[i];
+                found = all[i];
             all += all[i]->childItems();
         }
-        return nullptr;
+        return found;
     }
     bool tap(const QString &t)
     {
@@ -86,6 +87,68 @@ private slots:
         QVERIFY(tap("Files of Samples"));
         picture("m-phone-files"_L1);
         QVERIFY(tap("Counter.qml"));
+    }
+
+    void toolbox()
+    {
+        auto *text = window->property("editor").value<QQuickItem *>();
+        text->setProperty("cursorPosition", text->property("text").toString().indexOf("    Column {"_L1) - 1);
+        QVERIFY(tap("+"));
+        picture("m-phone-tools"_L1);
+        QVERIFY(tap("Buttons"));
+        QVERIFY(tap("Switch"));
+        QTest::qWait(400);
+        QVERIFY2(text->property("text").toString().contains("    Switch {\n        text: \"Wi-Fi\""_L1), qPrintable(text->property("text").toString()));
+        picture("m-phone-inserted"_L1);
+        QVERIFY(QMetaObject::invokeMethod(text, "undo"));
+    }
+
+    // An on-screen keyboard composes a word, and only hands it over later.
+    void composing()
+    {
+        auto *text = window->property("editor").value<QQuickItem *>();
+        auto *list = window->findChild<QObject *>("suggestions"_L1);
+        const QString before = text->property("text").toString();
+        const int at = int(before.indexOf("    Column {"_L1));
+        text->forceActiveFocus();
+        text->setProperty("cursorPosition", at);
+        for (const auto &t : {"A"_L1, "An"_L1, "Ani"_L1}) {
+            QInputMethodEvent e(t, {});
+            QCoreApplication::sendEvent(window->activeFocusItem() ? window->activeFocusItem() : text, &e);
+            QTest::qWait(60);
+        }
+        QCOMPARE(text->property("text").toString(), before); // nothing is in it yet
+        QTRY_VERIFY(list->property("visible").toBool());
+        const QVariantList offers = list->property("offers").toList();
+        QCOMPARE(offers.value(0).toMap()["name"_L1].toString().left(3), "Ani"_L1);
+        picture("m-phone-composing"_L1);
+        // The platform's keyboard commits when asked to; here nothing does, so it's done first.
+        QInputMethodEvent e;
+        e.setCommitString("Ani"_L1);
+        QCoreApplication::sendEvent(text, &e);
+        QTRY_VERIFY(list->property("visible").toBool());
+        // By a tap on the second one. The text below must not take it for one of its own.
+        auto *content = list->property("contentItem").value<QQuickItem *>();
+        const QPoint p = content->mapToScene({60, 60}).toPoint();
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(window, touch).press(0, p);
+        QTest::touchEvent(window, touch).release(0, p);
+        QTest::qWait(200);
+        const QString after = text->property("text").toString();
+        QVERIFY2(after.sliced(at).startsWith(offers.value(1).toMap()["name"_L1].toString() + " {"_L1), qPrintable(after));
+        while (text->property("canUndo").toBool() && text->property("text").toString() != before)
+            QMetaObject::invokeMethod(text, "undo");
+    }
+
+    void starterPages()
+    {
+        QVERIFY(tap(u"☰"_s));
+        QVERIFY(tap(u"New…"_s));
+        picture("m-phone-new"_L1);
+        QVERIFY(tap("Create"));
+        QTRY_COMPARE(work->current()->name(), "Page.qml"_L1);
+        QVERIFY(tap("Counter.qml"));
+        QTRY_COMPARE(work->current()->name(), "Counter.qml"_L1);
     }
 
     void previewStarts()

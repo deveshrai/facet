@@ -75,6 +75,21 @@ ApplicationWindow {
         editor.select(from, to)
         editor.forceActiveFocus()
     }
+    // From the toolbox, at the cursor. The keyboard doesn't come up for it.
+    function insertTool(index) {
+        Qt.inputMethod.commit()
+        suggestions.close()
+        editor.deselect()
+        editor.cursorPosition = work.insertComponent(index, editor.cursorPosition)
+    }
+    function openTools() {
+        if (side.visible) {
+            side.tab = 1
+        } else {
+            drawer.tab = 1
+            drawer.open()
+        }
+    }
     function findNext(back) {
         const at = work.find(what.text, back ? editor.selectionStart : editor.selectionEnd, back)
         if (at >= 0)
@@ -148,6 +163,7 @@ ApplicationWindow {
         onButtonClicked: (button, role) => { if (button === MessageDialog.Ok) work.askForShared() }
     }
 
+    Action { id: newFile; text: qsTr("New…"); shortcut: StandardKey.New; onTriggered: starters.show() }
     Action { id: openFile; text: qsTr("Open…"); shortcut: StandardKey.Open; onTriggered: window.pick(fileDialog) }
     Action { id: openFolder; text: qsTr("Open Folder…"); shortcut: "Ctrl+Shift+O"; onTriggered: window.pick(folderDialog) }
     Action { id: save; text: qsTr("Save"); shortcut: StandardKey.Save; enabled: work.current?.modified ?? false; onTriggered: work.save(work.current) }
@@ -158,6 +174,8 @@ ApplicationWindow {
     Action { id: find; text: qsTr("Find…"); shortcut: StandardKey.Find; onTriggered: finder.show() }
     Action { id: findOn; text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
     Action { id: findBack; text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }
+    Action { id: complete; text: qsTr("Suggestions"); shortcut: Qt.platform.os === "osx" ? "Meta+Space" : "Ctrl+Space"; enabled: !!work.current; onTriggered: { editor.forceActiveFocus(); suggestions.suggest(true) } }
+    Action { id: insertOne; text: qsTr("Insert Component…"); shortcut: "Ctrl+Shift+I"; enabled: !!work.current; onTriggered: window.openTools() }
     Action { id: comment; text: qsTr("Comment"); shortcut: "Ctrl+/"; enabled: !!work.current; onTriggered: work.toggleComment(editor.selectionStart, editor.selectionEnd) }
     Action { id: larger; text: qsTr("Larger Text"); shortcut: StandardKey.ZoomIn; onTriggered: settings.textSize = Math.min(settings.textSize + 1, 20) }
     Action { id: smaller; text: qsTr("Smaller Text"); shortcut: StandardKey.ZoomOut; onTriggered: settings.textSize = Math.max(settings.textSize - 1, -5) }
@@ -172,6 +190,7 @@ ApplicationWindow {
         visible: !window.mobile
         Menu {
             title: qsTr("File")
+            MenuItem { action: newFile }
             MenuItem { action: openFile }
             MenuItem { action: openFolder }
             MenuSeparator {}
@@ -188,6 +207,8 @@ ApplicationWindow {
             MenuItem { action: findOn }
             MenuItem { action: findBack }
             MenuSeparator {}
+            MenuItem { action: complete }
+            MenuItem { action: insertOne }
             MenuItem { action: comment }
         }
         Menu {
@@ -214,9 +235,11 @@ ApplicationWindow {
         width: 240
         height: Math.min(implicitHeight, window.height - 80)
         background: Rectangle { color: Theme.side; border.color: Theme.line; radius: 10 }
+        Entry { action: newFile }
         Entry { action: openFile }
         Entry { action: openFolder }
-        Entry { text: qsTr("Files of %1").arg(work.folder.split("/").pop()); visible: !side.visible; onTriggered: drawer.open() }
+        Entry { text: qsTr("Files of %1").arg(work.folder.split("/").pop()); visible: !side.visible; onTriggered: { drawer.tab = 0; drawer.open() } }
+        Entry { action: insertOne }
         Entry { action: save }
         Entry { action: saveAll }
         Entry { action: undo }
@@ -227,12 +250,18 @@ ApplicationWindow {
         Entry { action: smaller }
         Entry { action: previewAgain }
     }
+    NewFile {
+        id: starters
+        work: work
+        onCreated: window.preview(work.current)
+    }
     Drawer {
         id: drawer
+        property alias tab: drawn.tab
         width: Math.min(300, window.width - 60)
         height: window.height
         background: Rectangle { color: Theme.side }
-        FileList { anchors.fill: parent; anchors.topMargin: window.contentItem.SafeArea.margins.top; onPicked: drawer.close() }
+        Side { id: drawn; anchors.fill: parent; anchors.topMargin: window.contentItem.SafeArea.margins.top; onPicked: drawer.close() }
     }
 
     RowLayout {
@@ -243,14 +272,15 @@ ApplicationWindow {
         anchors.bottomMargin: parent.SafeArea.margins.bottom
         spacing: 0
 
-        // The folder's files
+        // The folder's files, or the toolbox
         Rectangle {
             id: side
+            property alias tab: beside.tab
             Layout.fillHeight: true
-            Layout.preferredWidth: 200
-            visible: window.width >= 720 && work.names.length > 0
+            Layout.preferredWidth: 220
+            visible: window.width >= 720
             color: Theme.side
-            FileList { anchors.fill: parent }
+            Side { id: beside; anchors.fill: parent }
         }
 
         ColumnLayout {
@@ -289,6 +319,13 @@ ApplicationWindow {
                             onClicked: window.closeFile(tab.modelData)
                         }
                     }
+                }
+                Tool {
+                    visible: !side.visible
+                    text: "+"
+                    Accessible.name: insertOne.text
+                    enabled: !!work.current
+                    onClicked: window.openTools()
                 }
                 Row {
                     visible: !window.mobile
@@ -355,9 +392,12 @@ ApplicationWindow {
             }
 
             Rectangle {
+                id: paper
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: Theme.page
+
+                Suggestions { id: suggestions; work: work; editor: editor; area: paper; touch: window.mobile }
 
                 ScrollView {
                     id: scroll
@@ -379,8 +419,15 @@ ApplicationWindow {
                         topPadding: 8
                         bottomPadding: 8
                         background: null
-                        onCursorPositionChanged: work.rememberCursor(cursorPosition)
+                        onCursorPositionChanged: { work.rememberCursor(cursorPosition); suggestions.moved() }
+                        onTextEdited: suggestions.edited()
+                        onPreeditTextChanged: suggestions.edited()
+                        onActiveFocusChanged: if (!activeFocus) suggestions.close()
                         Keys.onPressed: e => {
+                            if (suggestions.key(e)) {
+                                e.accepted = true
+                                return
+                            }
                             const some = selectionEnd > selectionStart
                             if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                                 cursorPosition = work.newLine(selectionStart, selectionEnd)
@@ -462,18 +509,53 @@ ApplicationWindow {
         }
     }
 
+    component Side: ColumnLayout {
+        id: both
+        property int tab: 0
+        signal picked()
+        spacing: 0
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: 6
+            Layout.bottomMargin: 0
+            spacing: 2
+            Repeater {
+                model: [qsTr("Files"), qsTr("Components")]
+                Tool {
+                    required property string modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    text: modelData
+                    checked: both.tab === index
+                    onClicked: both.tab = index
+                }
+            }
+        }
+        StackLayout {
+            currentIndex: both.tab
+            FileList { onPicked: both.picked() }
+            Toolbox {
+                work: work
+                touch: window.mobile
+                onPicked: index => { window.insertTool(index); both.picked() }
+            }
+        }
+    }
     component FileList: ColumnLayout {
         id: list
         signal picked()
         spacing: 0
-        Label {
-            Layout.fillWidth: true
-            Layout.margins: 12
-            Layout.bottomMargin: 6
-            text: work.folder.split("/").pop()
-            color: Theme.faint
-            font.weight: Font.DemiBold
-            elide: Text.ElideMiddle
+        RowLayout {
+            Layout.margins: 6
+            Layout.leftMargin: 14
+            Label {
+                Layout.fillWidth: true
+                text: work.folder.split("/").pop()
+                color: Theme.faint
+                font.weight: Font.DemiBold
+                elide: Text.ElideMiddle
+            }
+            Tool { text: qsTr("New"); onClicked: { list.picked(); newFile.trigger() } }
         }
         ListView {
             Layout.fillWidth: true

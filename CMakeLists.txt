@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.1.2 LANGUAGES CXX)
+project(Facet VERSION 0.2.0 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -25,26 +25,38 @@ endif()
 target_link_libraries(preview PUBLIC Qt6::Quick Qt6::Network PRIVATE Qt6::QmlDebugPrivate Qt6::QmlPrivate)
 
 # The editor, apart from the program so that the tests can use it too.
+file(GLOB starters RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS pages/*.qml pages/pictures/*.png)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(editor STATIC)
 qt_add_qml_module(editor
     URI Facet
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Facet
-    QML_FILES qml/Main.qml qml/Tool.qml qml/Theme.qml
+    QML_FILES qml/Main.qml qml/NewFile.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
     SOURCES
+        src/editor/completer.cpp src/editor/completer.h
         src/editor/file.cpp src/editor/file.h
         src/editor/highlighter.cpp src/editor/highlighter.h
+        src/editor/scan.cpp src/editor/scan.h
+        src/editor/toolbox.cpp src/editor/toolbox.h
+        src/editor/types.h
         src/editor/workspace.cpp src/editor/workspace.h
-    RESOURCES samples/Counter.qml
+    RESOURCES samples/Counter.qml toolbox.txt src/editor/types.json ${starters}
 )
 target_include_directories(editor PUBLIC src/editor)
 target_link_libraries(editor PUBLIC preview Qt6::QuickControls2)
 
 qt_add_executable(facet src/main.cpp)
+target_compile_definitions(facet PRIVATE FACET_VERSION="${PROJECT_VERSION}")
+qt_add_resources(facet icon PREFIX / FILES icons/facet.png)
+if(APPLE)
+    target_sources(facet PRIVATE icons/facet.icns)
+    set_source_files_properties(icons/facet.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 target_link_libraries(facet PRIVATE editor editorplugin)
 set_target_properties(facet PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_BUNDLE_NAME Facet
+    MACOSX_BUNDLE_ICON_FILE facet.icns
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_COPYRIGHT "© 2026 Facet contributors, GPL-3.0"
@@ -69,6 +81,10 @@ if(NOT ANDROID)
     add_dependencies(tst_preview facet)
     add_test(NAME preview COMMAND tst_preview)
 
+    # Makes pages/pictures again after a change to the pages: build/pictures pages pages/pictures
+    qt_add_executable(pictures EXCLUDE_FROM_ALL tests/pictures.cpp)
+    target_link_libraries(pictures PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+
     qt_add_executable(soak EXCLUDE_FROM_ALL tests/soak.cpp) # looks for trouble: see there
     target_link_libraries(soak PRIVATE preview Qt6::Gui Qt6::Test)
     target_compile_definitions(soak PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
@@ -79,6 +95,10 @@ if(NOT ANDROID)
     target_compile_definitions(tst_editor PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
     add_dependencies(tst_editor facet)
     add_test(NAME editor COMMAND tst_editor)
+
+    qt_add_executable(tst_code tests/tst_code.cpp)
+    target_link_libraries(tst_code PRIVATE editor editorplugin Qt6::Test)
+    add_test(NAME code COMMAND tst_code)
 
     qt_add_executable(tst_mobile tests/tst_mobile.cpp)
     target_link_libraries(tst_mobile PRIVATE editor editorplugin Qt6::Test)

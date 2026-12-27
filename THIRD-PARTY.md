@@ -11,6 +11,8 @@ shared libraries, which you may replace with your own build.
 - **Android:** built from the same source with the patches and scripts in
   <https://github.com/deveshrai/quarry> (`patches/`, `scripts/build-qt-android.sh`).
 
+`src/editor/types.json`, the table for completion, is made from the type descriptions that come with Qt.
+
 Qt itself contains other open-source parts (FreeType, HarfBuzz, PCRE2, libpng, zlib and more), listed with
 their licenses at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 

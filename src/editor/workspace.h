@@ -5,9 +5,11 @@
 #include "session.h"
 
 #include <QFileSystemWatcher>
+#include <QDateTime>
 #include <QFont>
 #include <QQuickTextDocument>
 #include <QUrl>
+#include <QVariant>
 
 // A folder, the files open from it, and the preview of one of them.
 class Workspace : public QObject
@@ -29,6 +31,8 @@ class Workspace : public QObject
     // One window at a time, and touch: Android. FACET_MOBILE=1 shows it so on a computer.
     Q_PROPERTY(bool mobile READ mobile CONSTANT)
     Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
+    Q_PROPERTY(QVariantList toolbox READ toolbox CONSTANT) // components to insert: group, name, about
+    Q_PROPERTY(QVariantList pages READ pages CONSTANT) // to begin a new file with: name, about, picture
     Q_PROPERTY(qreal textSize READ textSize WRITE setTextSize NOTIFY fontChanged) // more or less than the usual
 public:
     explicit Workspace(QObject *parent = nullptr);
@@ -80,6 +84,16 @@ public:
     Q_INVOKABLE int newLine(int from, int to);
     Q_INVOKABLE void indent(int from, int to, bool out);
     Q_INVOKABLE void toggleComment(int from, int to);
+    // What could be meant at the cursor: from (where it would go), sure and list. The text that an
+    // on-screen keyboard is still composing isn't in the document yet.
+    Q_INVOKABLE QVariantMap offers(int position, const QString &composing, bool asked);
+    Q_INVOKABLE int take(int from, int to, const QVariantMap &offer);
+    QVariantList toolbox() const;
+    Q_INVOKABLE int insertComponent(int index, int position);
+    // New files. The name comes without .qml; the answer is what's wrong with it, if anything.
+    QVariantList pages() const;
+    Q_INVOKABLE QString freeName(const QString &like) const;
+    Q_INVOKABLE QString newFile(const QString &name, int page);
     Q_INVOKABLE int find(const QString &what, int from, bool back) const; // the start, or -1
 
 signals:
@@ -101,6 +115,8 @@ private:
     void leaveOthers();
     void setProblem(const QString &p);
     void markProblem();
+    void inEditor(QTextDocument *d);
+    QString componentText(const QString &path);
 
     QPointer<QQuickTextDocument> m_editor;
     QString m_folder, m_previewed, m_problem;
@@ -108,6 +124,7 @@ private:
     QStringList m_names;
     QList<File *> m_files;
     QPointer<File> m_current;
+    QHash<QString, std::pair<QDateTime, QString>> m_texts; // of components that aren't open
     QFileSystemWatcher m_watcher;
     Session m_session;
 };

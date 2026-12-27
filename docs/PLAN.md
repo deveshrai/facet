@@ -18,7 +18,7 @@ apps with their own C++ it is still the only way.
 |---|---|
 | Talking to the preview service | `QmlDebug` |
 | Reading and changing QML files | `QmlDom` |
-| Completion and checks | `QmlLS`, the QML language server |
+| Checks, later | `QmlLS`, the QML language server |
 | Tidy output | `QmlFormat` |
 
 They are private: Qt may change them in any release. So Facet is tied to one version of Qt at a time, 6.12 to
@@ -66,12 +66,16 @@ Measured on 27 December 2026, on a Mac with an M3.
 - **Android works too.** The preview ran in a second process, and Android put it beside the editor in a
   split screen by itself. Seen once, on an emulator; editing there hasn't been tried.
 
+- **Completion without the language server.** That is a program of its own, needs a build folder to know
+  much, and has to be packed specially for Android. Facet reads the text itself (`src/editor/scan.cpp`) and has a table of
+  Qt's types (`src/editor/types.json`, made by `tools/make-types.py`). 3,000 lines take 1 ms.
+
 ## Steps
 
 | | Step | Done when |
 |---|---|---|
 | 1 ✅ | **Prove it.** The smallest editor and viewer, on the Mac. Android follows once the Mac is good. | A color changed in the text shows in the preview in under a second, and the page you were on stays |
-| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search. To do: completion, replace. | An hour of real work without missing another editor |
+| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search, completion, starter pages, a toolbox. To do: replace. | An hour of real work without missing another editor |
 | 3 | **Preview sizes.** Done: phone, tablet, window; light and dark. To do: turning, text size, right to left. | The Qt Quick samples can be checked at every size without building them |
 | 4 | **Running apps.** Connect to a debug build here or on another device. | Editing on the Mac changes a sample running on the tablet |
 | 5 | **Tap to find the code.** | A tap opens the right line in the samples |

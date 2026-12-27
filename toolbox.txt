@@ -1,0 +1,1036 @@
+# What the toolbox offers. "== " begins a group, "-- " a component: its name, the modules it needs, and what
+# it's for. What follows, up to the next one, is written into the file. tests/tst_code.cpp loads each.
+
+== Layout
+-- ColumnLayout | QtQuick.Layouts, QtQuick.Controls | One below the other, sharing the space
+ColumnLayout {
+    anchors.fill: parent
+    anchors.margins: 16
+    spacing: 12
+
+    Label { text: "First" }
+    Button {
+        text: "As wide as there is room"
+        Layout.fillWidth: true
+    }
+}
+-- RowLayout | QtQuick.Layouts, QtQuick.Controls | Side by side, sharing the space
+RowLayout {
+    width: parent.width
+    spacing: 12
+
+    Label {
+        text: "Left"
+        Layout.fillWidth: true
+    }
+    Button { text: "Right" }
+}
+-- GridLayout | QtQuick.Layouts, QtQuick.Controls | Rows and columns, sharing the space
+GridLayout {
+    width: parent.width
+    columns: 2
+    columnSpacing: 12
+    rowSpacing: 12
+
+    Label { text: "Name" }
+    TextField { Layout.fillWidth: true }
+    Label { text: "City" }
+    TextField { Layout.fillWidth: true }
+}
+-- StackLayout | QtQuick.Layouts, QtQuick.Controls | Pages of which one shows
+StackLayout {
+    id: pages
+    anchors.fill: parent
+    currentIndex: 0
+
+    Label { text: "Page 0" }
+    Label { text: "Page 1" }
+}
+-- Column | QtQuick | One below the other, each at its own size
+Column {
+    spacing: 8
+
+    Rectangle { width: 120; height: 40; color: "#4fb8d8" }
+    Rectangle { width: 120; height: 40; color: "#9ad29a" }
+}
+-- Row | QtQuick | Side by side, each at its own size
+Row {
+    spacing: 8
+
+    Rectangle { width: 40; height: 40; color: "#4fb8d8" }
+    Rectangle { width: 40; height: 40; color: "#9ad29a" }
+}
+-- Grid | QtQuick | Rows and columns of a fixed size
+Grid {
+    columns: 3
+    spacing: 8
+
+    Repeater {
+        model: 9
+        Rectangle { width: 40; height: 40; radius: 6; color: "#4fb8d8" }
+    }
+}
+-- Flow | QtQuick | Side by side, going on in the next line
+Flow {
+    width: parent.width
+    spacing: 8
+
+    Repeater {
+        model: 12
+        Rectangle { width: 70; height: 32; radius: 16; color: "#4fb8d8" }
+    }
+}
+-- Item | QtQuick | Holds others and draws nothing
+Item {
+    width: 200
+    height: 100
+}
+-- ScrollView | QtQuick.Controls | Scrolls what is too large for it
+ScrollView {
+    id: scrollView
+    anchors.fill: parent
+
+    Label {
+        width: scrollView.availableWidth
+        wrapMode: Text.Wrap
+        text: "A long text. ".repeat(200)
+    }
+}
+-- SplitView | QtQuick.Controls | Parts with a handle between them
+SplitView {
+    anchors.fill: parent
+
+    Pane {
+        SplitView.preferredWidth: 160
+        Label { text: "Side" }
+    }
+    Pane {
+        SplitView.fillWidth: true
+        Label { text: "Content" }
+    }
+}
+-- Flickable | QtQuick | A surface to move with a finger
+Flickable {
+    anchors.fill: parent
+    contentWidth: 1000
+    contentHeight: 1000
+    clip: true
+
+    Rectangle {
+        width: 1000
+        height: 1000
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#4fb8d8" }
+            GradientStop { position: 1; color: "#c792ea" }
+        }
+    }
+}
+
+== Shapes and pictures
+-- Rectangle | QtQuick | A box, with round corners and a border if you like
+Rectangle {
+    width: 160
+    height: 100
+    radius: 12
+    color: "#4fb8d8"
+    border.color: "#2b7f99"
+    border.width: 1
+}
+-- Circle | QtQuick | A rectangle that is all corner
+Rectangle {
+    width: 80
+    height: width
+    radius: width / 2
+    color: "#c792ea"
+}
+-- Gradient | QtQuick | A box that goes from one color to another
+Rectangle {
+    width: 200
+    height: 120
+    gradient: Gradient {
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0; color: "#4fb8d8" }
+        GradientStop { position: 1; color: "#c792ea" }
+    }
+}
+-- Image | QtQuick | A picture from a file or the web
+Image {
+    width: 200
+    height: 150
+    fillMode: Image.PreserveAspectFit
+    source: "" // a file beside this one, such as "photo.jpg"
+}
+-- AnimatedImage | QtQuick | A GIF or an animated WebP
+AnimatedImage {
+    width: 200
+    height: 150
+    fillMode: Image.PreserveAspectFit
+    source: "" // a file beside this one, such as "wave.gif"
+}
+-- Shape | QtQuick, QtQuick.Shapes | Any outline, drawn with lines and curves
+Shape {
+    width: 100
+    height: 100
+
+    ShapePath {
+        fillColor: "#f2b36b"
+        strokeColor: "#b87a33"
+        strokeWidth: 2
+        startX: 50; startY: 5
+        PathLine { x: 95; y: 90 }
+        PathLine { x: 5; y: 90 }
+        PathLine { x: 50; y: 5 }
+    }
+}
+-- Canvas | QtQuick | Drawing with JavaScript
+Canvas {
+    width: 160
+    height: 100
+    onPaint: {
+        const c = getContext("2d")
+        c.reset()
+        c.strokeStyle = "#4fb8d8"
+        c.lineWidth = 3
+        c.beginPath()
+        for (let x = 0; x <= width; ++x)
+            c.lineTo(x, height / 2 + Math.sin(x / 12) * 30)
+        c.stroke()
+    }
+}
+-- Shadow | QtQuick, QtQuick.Effects | A box with a soft shadow below it
+Item {
+    width: 180
+    height: 110
+
+    RectangularShadow {
+        anchors.fill: card
+        offset.y: 4
+        blur: 18
+        radius: card.radius
+        color: "#60000000"
+    }
+    Rectangle {
+        id: card
+        anchors.fill: parent
+        radius: 14
+        color: "white"
+    }
+}
+-- MultiEffect | QtQuick, QtQuick.Effects | Blur, shadow and colors for another item
+Rectangle {
+    width: 160
+    height: 100
+    color: "#4fb8d8"
+
+    layer.enabled: true
+    layer.effect: MultiEffect {
+        blurEnabled: true
+        blur: 0.4
+        saturation: 0.2
+    }
+}
+
+== Text
+-- Text | QtQuick | Text in any size and color
+Text {
+    text: "Hello"
+    color: "#4fb8d8"
+    font.pixelSize: 32
+    font.bold: true
+}
+-- Label | QtQuick.Controls | Text in the colors of the app
+Label {
+    text: "A label"
+    font.pixelSize: 18
+}
+-- Paragraph | QtQuick.Controls | Text over several lines
+Label {
+    width: parent.width
+    wrapMode: Text.Wrap
+    lineHeight: 1.3
+    text: "Longer text goes on in the next line when there is no more room for it."
+}
+-- Rich text with a link | QtQuick.Controls | Bold, italic, and a link to press
+Label {
+    width: parent.width
+    wrapMode: Text.Wrap
+    textFormat: Text.RichText
+    text: "Some <b>bold</b> text, and a <a href=\"https://doc.qt.io\">link</a>."
+    onLinkActivated: link => Qt.openUrlExternally(link)
+}
+
+== Buttons
+-- Button | QtQuick.Controls | Something to press
+Button {
+    text: "Press me"
+    onClicked: console.log("pressed")
+}
+-- Highlighted button | QtQuick.Controls | The one that matters most
+Button {
+    text: "Continue"
+    highlighted: true
+    onClicked: console.log("continue")
+}
+-- Flat button | QtQuick.Controls | One that keeps in the background
+Button {
+    text: "Cancel"
+    flat: true
+    onClicked: console.log("canceled")
+}
+-- RoundButton | QtQuick.Controls | A round one, for the corner of a page
+RoundButton {
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    anchors.margins: 16
+    width: 56
+    height: 56
+    text: "+"
+    font.pixelSize: 24
+    highlighted: true
+    onClicked: console.log("add")
+}
+-- ToolButton | QtQuick.Controls | A small one, for bars
+ToolButton {
+    text: "⋮"
+    onClicked: console.log("more")
+}
+-- DelayButton | QtQuick.Controls | Has to be held down
+DelayButton {
+    text: "Hold to delete"
+    delay: 1500
+    onActivated: console.log("deleted")
+}
+-- CheckBox | QtQuick.Controls | Yes or no
+CheckBox {
+    text: "Remember me"
+    checked: true
+    onToggled: console.log(checked)
+}
+-- Switch | QtQuick.Controls | On or off, at once
+Switch {
+    text: "Wi-Fi"
+    checked: true
+    onToggled: console.log(checked)
+}
+-- Radio buttons | QtQuick, QtQuick.Controls | One of a few
+Column {
+    ButtonGroup { id: sizes }
+
+    RadioButton { text: "Small"; ButtonGroup.group: sizes }
+    RadioButton { text: "Medium"; ButtonGroup.group: sizes; checked: true }
+    RadioButton { text: "Large"; ButtonGroup.group: sizes }
+}
+
+== Input
+-- TextField | QtQuick.Controls | One line to write in
+TextField {
+    width: 240
+    placeholderText: "Your name"
+    onAccepted: console.log(text)
+}
+-- Password | QtQuick.Controls | One line that can't be read
+TextField {
+    width: 240
+    placeholderText: "Password"
+    echoMode: TextInput.Password
+}
+-- Number field | QtQuick, QtQuick.Controls | Only takes whole numbers in a range
+TextField {
+    width: 120
+    placeholderText: "1 to 100"
+    inputMethodHints: Qt.ImhDigitsOnly
+    validator: IntValidator { bottom: 1; top: 100 }
+}
+-- TextArea | QtQuick.Controls | Several lines to write in
+ScrollView {
+    width: 280
+    height: 120
+
+    TextArea {
+        placeholderText: "Write something"
+        wrapMode: TextArea.Wrap
+    }
+}
+-- SearchField | QtQuick.Controls | A field to look for something
+SearchField {
+    width: 240
+    onTextChanged: console.log(text)
+}
+-- ComboBox | QtQuick.Controls | One of many, from a list that opens
+ComboBox {
+    width: 200
+    model: ["Apple", "Banana", "Cherry"]
+    onActivated: console.log(currentText)
+}
+-- Slider | QtQuick.Controls | A value in a range
+Slider {
+    width: 240
+    from: 0
+    to: 100
+    value: 40
+    onMoved: console.log(Math.round(value))
+}
+-- RangeSlider | QtQuick.Controls | From one value to another
+RangeSlider {
+    width: 240
+    from: 0
+    to: 100
+    first.value: 25
+    second.value: 75
+}
+-- SpinBox | QtQuick.Controls | A number with plus and minus
+SpinBox {
+    from: 0
+    to: 10
+    value: 1
+    editable: true
+}
+-- Dial | QtQuick.Controls | A knob to turn
+Dial {
+    from: 0
+    to: 100
+    value: 40
+}
+-- Tumbler | QtQuick.Controls | A wheel to spin
+Tumbler {
+    model: 24
+    currentIndex: 8
+    visibleItemCount: 5
+}
+-- Calendar | QtQuick, QtQuick.Controls | The days of a month
+Column {
+    width: 280
+
+    DayOfWeekRow { width: parent.width }
+    MonthGrid {
+        id: month
+        width: parent.width
+        month: new Date().getMonth()
+        year: new Date().getFullYear()
+        onClicked: date => console.log(date)
+    }
+}
+
+== Lists
+-- ListView | QtQuick, QtQuick.Controls | Any number of rows
+ListView {
+    anchors.fill: parent
+    clip: true
+    model: ["Apple", "Banana", "Cherry"]
+
+    delegate: ItemDelegate {
+        required property string modelData
+        width: ListView.view.width
+        text: modelData
+        onClicked: console.log(text)
+    }
+    ScrollBar.vertical: ScrollBar {}
+}
+-- ListView with data | QtQuick, QtQuick.Controls | Rows that show two things of a model
+ListView {
+    anchors.fill: parent
+    clip: true
+    spacing: 4
+
+    model: ListModel {
+        ListElement { name: "Ada"; city: "London" }
+        ListElement { name: "Grace"; city: "New York" }
+        ListElement { name: "Hedy"; city: "Vienna" }
+    }
+    delegate: ItemDelegate {
+        id: entry
+        required property string name
+        required property string city
+        width: ListView.view.width
+        contentItem: Column {
+            Label { text: entry.name; font.bold: true }
+            Label { text: entry.city; opacity: 0.6 }
+        }
+    }
+}
+-- List with sections | QtQuick, QtQuick.Controls | Rows in groups with a heading
+ListView {
+    anchors.fill: parent
+    clip: true
+
+    model: ListModel {
+        ListElement { name: "Apple"; kind: "Fruit" }
+        ListElement { name: "Banana"; kind: "Fruit" }
+        ListElement { name: "Carrot"; kind: "Vegetables" }
+    }
+    section.property: "kind"
+    section.delegate: Label {
+        required property string section
+        padding: 8
+        text: section
+        font.bold: true
+    }
+    delegate: ItemDelegate {
+        required property string name
+        width: ListView.view.width
+        text: name
+    }
+}
+-- Swipe to delete | QtQuick, QtQuick.Controls | Rows with a button behind them
+ListView {
+    id: swipeList
+    anchors.fill: parent
+    clip: true
+
+    model: ListModel {
+        ListElement { name: "Swipe me to the left" }
+        ListElement { name: "Me too" }
+    }
+    delegate: SwipeDelegate {
+        id: row
+        required property string name
+        required property int index
+        width: ListView.view.width
+        text: name
+        swipe.right: Button {
+            height: parent.height
+            anchors.right: parent.right
+            text: "Delete"
+            onClicked: (row.ListView.view.model as ListModel).remove(row.index)
+        }
+    }
+}
+-- GridView | QtQuick | Any number of tiles
+GridView {
+    id: tiles
+    anchors.fill: parent
+    clip: true
+    cellWidth: width / Math.max(2, Math.floor(width / 140))
+    cellHeight: cellWidth
+    model: 30
+
+    delegate: Item {
+        id: tile
+        required property int index
+        width: GridView.view.cellWidth
+        height: GridView.view.cellHeight
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 6
+            radius: 12
+            color: Qt.hsla(tile.index / 30, 0.5, 0.6, 1)
+        }
+    }
+}
+-- TableView | QtQuick, QtQuick.Controls | Rows and columns of cells
+TableView {
+    anchors.fill: parent
+    clip: true
+    columnSpacing: 1
+    rowSpacing: 1
+    columnWidthProvider: column => 110
+    rowHeightProvider: row => 40
+
+    model: 200
+    delegate: Rectangle {
+        id: cell
+        required property int row
+        implicitWidth: 110
+        implicitHeight: 40
+        color: row % 2 ? "#e9f4f8" : "white"
+        Text { anchors.centerIn: parent; text: "Row " + cell.row }
+    }
+}
+-- PathView | QtQuick | Items along a curve
+PathView {
+    id: carousel
+    width: parent.width
+    height: 160
+    model: 7
+    pathItemCount: 5
+    preferredHighlightBegin: 0.5
+    preferredHighlightEnd: 0.5
+
+    path: Path {
+        startX: 0; startY: 80
+        PathLine { x: carousel.width; y: 80 }
+    }
+    delegate: Rectangle {
+        id: slide
+        required property int index
+        width: 100
+        height: 140
+        radius: 12
+        scale: PathView.isCurrentItem ? 1 : 0.8
+        color: Qt.hsla(index / 7, 0.5, 0.6, 1)
+        Text { anchors.centerIn: parent; text: slide.index + 1; font.pixelSize: 32; color: "white" }
+        Behavior on scale { NumberAnimation { duration: 150 } }
+    }
+}
+-- Repeater | QtQuick | The same item several times
+Column {
+    spacing: 6
+
+    Repeater {
+        model: ["One", "Two", "Three"]
+        Text {
+            required property string modelData
+            text: modelData
+        }
+    }
+}
+-- ListModel | QtQuick | Data for a list, to change while the app runs
+ListModel {
+    id: people
+    ListElement { name: "Ada"; age: 36 }
+    ListElement { name: "Grace"; age: 85 }
+}
+
+== Navigation
+-- TabBar with pages | QtQuick, QtQuick.Controls | Tabs above, the pages below
+Item {
+    anchors.fill: parent
+
+    TabBar {
+        id: tabs
+        width: parent.width
+        TabButton { text: "One" }
+        TabButton { text: "Two" }
+    }
+    SwipeView {
+        anchors.top: tabs.bottom
+        anchors.bottom: parent.bottom
+        width: parent.width
+        clip: true
+        currentIndex: tabs.currentIndex
+        onCurrentIndexChanged: tabs.currentIndex = currentIndex
+
+        Pane { Label { text: "The first page" } }
+        Pane { Label { text: "The second page" } }
+    }
+}
+-- StackView | QtQuick.Controls | Pages that come and go back
+StackView {
+    id: stack
+    anchors.fill: parent
+
+    initialItem: Page {
+        title: "First"
+        Button {
+            anchors.centerIn: parent
+            text: "Next"
+            onClicked: stack.push(secondPage)
+        }
+    }
+    Component {
+        id: secondPage
+        Page {
+            title: "Second"
+            Button {
+                anchors.centerIn: parent
+                text: "Back"
+                onClicked: stack.pop()
+            }
+        }
+    }
+}
+-- SwipeView with dots | QtQuick, QtQuick.Controls | Pages to swipe through
+Item {
+    anchors.fill: parent
+
+    SwipeView {
+        id: swipe
+        anchors.fill: parent
+        clip: true
+        Pane { Label { anchors.centerIn: parent; text: "1" } }
+        Pane { Label { anchors.centerIn: parent; text: "2" } }
+        Pane { Label { anchors.centerIn: parent; text: "3" } }
+    }
+    PageIndicator {
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        count: swipe.count
+        currentIndex: swipe.currentIndex
+    }
+}
+-- ToolBar | QtQuick.Controls, QtQuick.Layouts | A title with buttons
+ToolBar {
+    width: parent.width
+
+    RowLayout {
+        anchors.fill: parent
+        ToolButton { text: "‹" }
+        Label {
+            text: "Title"
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
+        }
+        ToolButton { text: "⋮" }
+    }
+}
+-- Drawer | QtQuick, QtQuick.Controls | A menu that slides in from the side
+Drawer {
+    id: drawer // drawer.open() shows it, or a swipe from the left edge
+    width: 260
+    height: parent.height
+
+    Column {
+        width: parent.width
+        ItemDelegate { width: parent.width; text: "Home"; onClicked: drawer.close() }
+        ItemDelegate { width: parent.width; text: "Settings"; onClicked: drawer.close() }
+    }
+}
+-- Menu | QtQuick.Controls | A button with a menu
+Button {
+    text: "Menu"
+    onClicked: menu.open()
+
+    Menu {
+        id: menu
+        MenuItem { text: "Copy"; onTriggered: console.log("copy") }
+        MenuItem { text: "Paste"; onTriggered: console.log("paste") }
+        MenuSeparator {}
+        MenuItem { text: "Delete"; onTriggered: console.log("delete") }
+    }
+}
+
+== Panels and messages
+-- Pane | QtQuick.Controls | A background in the colors of the app
+Pane {
+    width: 240
+    height: 120
+    Label { text: "In a pane" }
+}
+-- Frame | QtQuick.Controls | A border around things
+Frame {
+    Label { text: "In a frame" }
+}
+-- GroupBox | QtQuick, QtQuick.Controls | A border with a title
+GroupBox {
+    title: "Options"
+    Column {
+        CheckBox { text: "Sound" }
+        CheckBox { text: "Vibration" }
+    }
+}
+-- Dialog | QtQuick.Controls | A question in the middle
+Button {
+    text: "Ask"
+    onClicked: dialog.open()
+
+    Dialog {
+        id: dialog
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: "Delete it?"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: console.log("deleted")
+
+        Label { text: "This can't be undone." }
+    }
+}
+-- Popup | QtQuick.Controls | A small window over the others
+Button {
+    text: "Open"
+    onClicked: popup.open()
+
+    Popup {
+        id: popup
+        y: parent.height + 6
+        padding: 16
+        Label { text: "Press outside to close" }
+    }
+}
+-- ToolTip | QtQuick.Controls | A hint that comes with the mouse
+Button {
+    text: "What is this?"
+    hoverEnabled: true
+    ToolTip.visible: hovered
+    ToolTip.delay: 500
+    ToolTip.text: "A short explanation"
+}
+-- Toast | QtQuick, QtQuick.Controls | A message that goes by itself
+Rectangle {
+    id: toast
+    function show(message) {
+        toastText.text = message
+        toastLife.restart()
+    }
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 32
+    width: toastText.width + 32
+    height: 44
+    radius: 22
+    color: "#323a42"
+    opacity: toastLife.running ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+    Text { id: toastText; anchors.centerIn: parent; color: "white" }
+    Timer { id: toastLife; interval: 2500 }
+    Component.onCompleted: show("Saved")
+}
+-- FileDialog | QtQuick.Controls, QtQuick.Dialogs | Choose a file
+Button {
+    text: "Choose a file"
+    onClicked: fileDialog.open()
+
+    FileDialog {
+        id: fileDialog
+        nameFilters: ["Pictures (*.png *.jpg)", "All files (*)"]
+        onAccepted: console.log(selectedFile)
+    }
+}
+-- ColorDialog | QtQuick.Controls, QtQuick.Dialogs | Choose a color
+Button {
+    text: "Choose a color"
+    onClicked: colorDialog.open()
+
+    ColorDialog {
+        id: colorDialog
+        selectedColor: "#4fb8d8"
+        onAccepted: console.log(selectedColor)
+    }
+}
+
+== Progress
+-- ProgressBar | QtQuick.Controls | How far it is
+ProgressBar {
+    width: 240
+    value: 0.6
+}
+-- BusyIndicator | QtQuick.Controls | It takes a while
+BusyIndicator {
+    running: true
+}
+-- Ring | QtQuick, QtQuick.Shapes | How far it is, as a circle
+Shape {
+    id: ring
+    property real value: 0.7
+    width: 100
+    height: 100
+    preferredRendererType: Shape.CurveRenderer
+
+    ShapePath {
+        strokeColor: "#334fb8d8"
+        strokeWidth: 10
+        fillColor: "transparent"
+        PathAngleArc { centerX: 50; centerY: 50; radiusX: 44; radiusY: 44; startAngle: 0; sweepAngle: 360 }
+    }
+    ShapePath {
+        strokeColor: "#4fb8d8"
+        strokeWidth: 10
+        fillColor: "transparent"
+        capStyle: ShapePath.RoundCap
+        PathAngleArc { centerX: 50; centerY: 50; radiusX: 44; radiusY: 44; startAngle: -90; sweepAngle: 360 * ring.value }
+    }
+}
+
+== Touch, mouse and keys
+-- TapHandler | QtQuick | Makes what it's in react to a tap
+TapHandler {
+    onTapped: console.log("tapped")
+    onLongPressed: console.log("held")
+}
+-- DragHandler | QtQuick | Makes what it's in movable
+Rectangle {
+    width: 80
+    height: 80
+    radius: 12
+    color: "#4fb8d8"
+    DragHandler {}
+}
+-- PinchHandler | QtQuick | Zoom and turn with two fingers
+Rectangle {
+    width: 200
+    height: 200
+    color: "#9ad29a"
+    PinchHandler {
+        minimumScale: 0.5
+        maximumScale: 3
+    }
+}
+-- HoverHandler | QtQuick | Knows when the mouse is over it
+Rectangle {
+    width: 120
+    height: 60
+    radius: 8
+    color: hover.hovered ? "#4fb8d8" : "#c9d6de"
+    HoverHandler {
+        id: hover
+        cursorShape: Qt.PointingHandCursor
+    }
+}
+-- WheelHandler | QtQuick | Turning the mouse wheel
+WheelHandler {
+    onWheel: event => console.log(event.angleDelta.y)
+}
+-- MouseArea | QtQuick | Clicks and movements of the mouse
+MouseArea {
+    anchors.fill: parent
+    onClicked: mouse => console.log(mouse.x, mouse.y)
+}
+-- Keys | QtQuick | Reacts to the keyboard
+Item {
+    focus: true
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space) {
+            console.log("space")
+            event.accepted = true
+        }
+    }
+}
+-- Shortcut | QtQuick | A key that works everywhere
+Shortcut {
+    sequence: "Ctrl+N"
+    onActivated: console.log("new")
+}
+
+== Animation
+-- Behavior | QtQuick | Every change of a property goes smoothly
+Rectangle {
+    id: growing
+    width: 80
+    height: 80
+    radius: 12
+    color: "#4fb8d8"
+    Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+    TapHandler { onTapped: growing.width = growing.width === 80 ? 160 : 80 }
+}
+-- Endless animation | QtQuick | Goes on and on
+Rectangle {
+    width: 60
+    height: 60
+    radius: 12
+    color: "#c792ea"
+    RotationAnimation on rotation {
+        from: 0
+        to: 360
+        duration: 2000
+        loops: Animation.Infinite
+    }
+}
+-- SequentialAnimation | QtQuick | One after the other
+Rectangle {
+    id: pulsing
+    width: 60
+    height: 60
+    radius: 30
+    color: "#ff8a80"
+    SequentialAnimation {
+        running: true
+        loops: Animation.Infinite
+        NumberAnimation { target: pulsing; property: "scale"; to: 1.3; duration: 500; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: pulsing; property: "scale"; to: 1; duration: 500; easing.type: Easing.InOutQuad }
+    }
+}
+-- States | QtQuick | Two looks, and the way between them
+Rectangle {
+    id: lamp
+    width: 100
+    height: 100
+    radius: 50
+    color: "#44505c"
+
+    states: State {
+        name: "on"
+        PropertyChanges { lamp.color: "#ffd166"; lamp.scale: 1.15 }
+    }
+    transitions: Transition {
+        ColorAnimation { duration: 250 }
+        NumberAnimation { property: "scale"; duration: 250 }
+    }
+    TapHandler { onTapped: lamp.state = lamp.state === "on" ? "" : "on" }
+}
+-- SpringAnimation | QtQuick | Swings before it rests
+Rectangle {
+    id: bouncing
+    width: 60
+    height: 60
+    radius: 30
+    color: "#9ad29a"
+    Behavior on x { SpringAnimation { spring: 3; damping: 0.2 } }
+    TapHandler { onTapped: bouncing.x = bouncing.x > 0 ? 0 : 200 }
+}
+
+== Sound and video
+-- Video | QtQuick, QtMultimedia | A film
+Video {
+    width: 320
+    height: 180
+    source: "" // a file beside this one, or an address
+    TapHandler { onTapped: parent.playbackState === MediaPlayer.PlayingState ? parent.pause() : parent.play() }
+}
+-- MediaPlayer | QtMultimedia | Music without a picture
+MediaPlayer {
+    id: player // player.play()
+    source: "" // a file beside this one, or an address
+    audioOutput: AudioOutput { volume: 0.8 }
+}
+-- SoundEffect | QtMultimedia | A short sound, at once
+SoundEffect {
+    id: click // click.play()
+    source: "" // a .wav file beside this one
+}
+
+== Logic and data
+-- Property | | A value of your own
+property int count: 0
+-- Function | | Something to do, by name
+function reset() {
+    console.log("reset")
+}
+-- Signal | | Tells others that something happened
+signal finished(string result)
+-- Timer | QtQuick | Again and again, or once later
+Timer {
+    interval: 1000
+    running: true
+    repeat: true
+    onTriggered: console.log(new Date().toLocaleTimeString())
+}
+-- Connections | QtQuick | Reacts to signals of another object
+Connections {
+    target: Application
+    function onStateChanged() {
+        console.log("state", Application.state)
+    }
+}
+-- Binding | QtQuick | Sets a property while something is true
+Binding {
+    target: null // the id of an object
+    property: "opacity"
+    value: 0.5
+    when: false
+}
+-- Loader | QtQuick | Makes a part only when it's needed
+Loader {
+    active: true
+    sourceComponent: Text { text: "Loaded" }
+}
+-- Component | QtQuick | A part to make copies of
+Component {
+    id: dot
+    Rectangle { width: 20; height: 20; radius: 10; color: "#4fb8d8" }
+}
+-- Settings | QtCore | Remembers values when the app is closed
+Settings {
+    category: "page"
+    property int visits: 0
+    Component.onCompleted: visits += 1
+}
+-- Load from the web | QtQuick | Asks a server and reads the answer
+QtObject {
+    id: web
+    property var answer: null
+    function load(address) {
+        const request = new XMLHttpRequest()
+        request.onload = () => web.answer = JSON.parse(request.responseText)
+        request.open("GET", address)
+        request.send()
+    }
+}
+-- Window | QtQuick | Another window
+Window {
+    id: other // other.show()
+    width: 320
+    height: 240
+    title: "Another window"
+}

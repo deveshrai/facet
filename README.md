@@ -11,12 +11,17 @@ Linux are to follow.
 
 ![Facet on the Mac, with one of Quarry's samples and its preview](docs/facet-mac.png)
 
+![Suggestions, the toolbox, and the pages to start from](docs/facet-new.png)
+
 A facet is a face cut into a stone and polished. Facet comes from
 [Quarry](https://github.com/deveshrai/quarry), the Qt IDE for Android, but it is an app of
 its own: you don't need Quarry to use it.
 
 ## What it does now
 
+- **Suggestions while you type:** properties, values, types, and your own ids and components.
+- **12 pages to start from**, from a blank one to a dashboard or a chat.
+- **A toolbox with 100 components.** A click writes one at the cursor, with the imports it needs.
 - **Live preview.** What you type shows a moment later, saved or not. The app stays where it was: its
   counters, texts, tabs and scroll positions.
 - **All files of a folder.** Edit a component or a singleton, and the page that uses it follows. No
@@ -31,13 +36,12 @@ without it, or not at all. Connecting to the real app is the answer to that, and
 
 ## What comes next
 
-1. **Completion**, from Qt's QML language server.
-2. **Your real app, too.** Connect to one that is running, on the same device or on another one, and
+1. **Your real app, too.** Connect to one that is running, on the same device or on another one, and
    edit its interface while it runs. Edit on the computer, watch it on the tablet.
-3. **From the picture to the code.** Tap something in the preview to get to the lines that make it.
-4. **Edit without typing.** Colors, sizes, margins and fonts in a panel, written into your QML as if you
+2. **From the picture to the code.** Tap something in the preview to get to the lines that make it.
+3. **Edit without typing.** Colors, sizes, margins and fonts in a panel, written into your QML as if you
    had typed them.
-5. **Drag and drop**, once the rest is solid.
+4. **Drag and drop**, once the rest is solid.
 
 Your files stay plain QML. Facet adds nothing to them, so any other editor can open them.
 
