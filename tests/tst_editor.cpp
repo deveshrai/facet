@@ -351,6 +351,26 @@ private slots:
         QFile::remove(path("Gone.qml"_L1));
     }
 
+    void androidAddresses_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<QString>("path");
+        const QString p = "content://com.android.externalstorage.documents/"_L1;
+        QTest::newRow("folder") << p + "tree/primary%3ADocuments%2Fmy%20app"_L1 << "/storage/emulated/0/Documents/my app";
+        QTest::newRow("whole storage") << p + "tree/primary%3A"_L1 << "/storage/emulated/0";
+        QTest::newRow("file") << p + "document/primary%3ADownload%2FMain.qml"_L1 << "/storage/emulated/0/Download/Main.qml";
+        QTest::newRow("file in a folder") << p + "tree/primary%3ADoc/document/primary%3ADoc%2F%C3%9C%23.qml"_L1 << u"/storage/emulated/0/Doc/Ü#.qml"_s;
+        QTest::newRow("card") << p + "tree/1A2B-3C4D%3Aqml"_L1 << "/storage/1A2B-3C4D/qml";
+        QTest::newRow("downloads list") << "content://com.android.providers.downloads.documents/document/msf%3A33" << "";
+        QTest::newRow("cloud") << "content://com.google.android.apps.docs.storage/document/acc%3D1" << "";
+    }
+    void androidAddresses()
+    {
+        QFETCH(QString, url);
+        QFETCH(QString, path);
+        QCOMPARE(Workspace::sharedPath(QUrl(url)), path);
+    }
+
     void theAppQuits()
     {
         ask("Qt.quit(); 1"_L1);

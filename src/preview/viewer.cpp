@@ -329,9 +329,7 @@ int runViewer(int argc, char *argv[])
     QRect g;
     if (const auto n = p.value("geometry"_L1).split(','); n.size() == 4)
         g = {n[0].toInt(), n[1].toInt(), n[2].toInt(), n[3].toInt()};
-    // Mac programs get their arguments with accents apart from the letters; files are listed with
-    // both in one character, and QML compares.
-    const QString file = p.value("viewer"_L1).normalized(QString::NormalizationForm_C);
-    Viewer v(QUrl::fromLocalFile(file), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
+    // Encoded, because Android takes arguments apart at spaces, and Macs take accents off letters.
+    Viewer v(QUrl::fromEncoded(p.value("viewer"_L1).toLatin1()), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
     return app.exec();
 }

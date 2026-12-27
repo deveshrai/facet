@@ -147,7 +147,7 @@ void Session::restart()
         m_restart.start();
     });
     setState(Starting);
-    QStringList a{"--viewer"_L1, m_file, "--control"_L1, m_server.fullServerName(), "--run"_L1, QString::number(m_run)};
+    QStringList a{"--viewer"_L1, QString::fromLatin1(QUrl::fromLocalFile(m_file).toEncoded()), "--control"_L1, m_server.fullServerName(), "--run"_L1, QString::number(m_run)};
     if (m_geometry.isValid())
         a << "--geometry"_L1 << u"%1,%2,%3,%4"_s.arg(m_geometry.x()).arg(m_geometry.y()).arg(m_geometry.width()).arg(m_geometry.height());
     if (testing)

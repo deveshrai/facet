@@ -9,7 +9,7 @@ import Facet
 ApplicationWindow {
     id: window
 
-    readonly property bool mobile: Qt.platform.os === "android"
+    readonly property bool mobile: work.mobile
     // Sizes in the units Qt Quick uses, so a phone is as large here as its apps think it is.
     readonly property var sizes: [
         { name: qsTr("Phone"), w: 390, h: 844 }, { name: qsTr("Tablet"), w: 1024, h: 768 },
@@ -17,6 +17,7 @@ ApplicationWindow {
     property alias work: work
     property alias editor: editor
     property bool sure: false // to close with changes that aren't saved
+    property bool started: false
 
     width: 900
     height: 760
@@ -36,6 +37,8 @@ ApplicationWindow {
 
     // The preview goes beside this window, on the side with room.
     function preview(file) {
+        if (mobile && !started) // it would cover the editor before anyone asked for it
+            return
         const s = sizes[settings.size]
         const w = s.w || 480, h = s.h || Math.min(height, 760)
         const right = x + width + 8, left = x - w - 8
@@ -52,6 +55,13 @@ ApplicationWindow {
             return
         settings.last = url
         preview(work.current)
+    }
+    // Android first has to allow it.
+    function pick(dialog) {
+        if (work.mayReadShared())
+            dialog.open()
+        else
+            access.open()
     }
     function closeFile(file) {
         if (!file.modified) {
@@ -92,8 +102,6 @@ ApplicationWindow {
             work.openSample()
             preview(work.current)
         }
-        if (mobile)
-            work.stopPreview() // it would cover the editor before anyone asked for it
     }
 
     onClosing: close => {
@@ -131,42 +139,99 @@ ApplicationWindow {
     }
     FolderDialog { id: folderDialog; onAccepted: window.start(selectedFolder) }
 
+    MessageDialog {
+        id: access
+        text: qsTr("Let Facet open your folders?")
+        informativeText: qsTr("Android asks for this once. Turn on the switch for Facet, then come back.")
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onButtonClicked: (button, role) => { if (button === MessageDialog.Ok) work.askForShared() }
+    }
+
+    Action { id: openFile; text: qsTr("Open…"); shortcut: StandardKey.Open; onTriggered: window.pick(fileDialog) }
+    Action { id: openFolder; text: qsTr("Open Folder…"); shortcut: "Ctrl+Shift+O"; onTriggered: window.pick(folderDialog) }
+    Action { id: save; text: qsTr("Save"); shortcut: StandardKey.Save; enabled: work.current?.modified ?? false; onTriggered: work.save(work.current) }
+    Action { id: saveAll; text: qsTr("Save All"); shortcut: "Ctrl+Alt+S"; enabled: work.modified; onTriggered: work.saveAll() }
+    Action { id: closeIt; text: qsTr("Close File"); shortcut: StandardKey.Close; enabled: !!work.current; onTriggered: window.closeFile(work.current) }
+    Action { id: undo; text: qsTr("Undo"); shortcut: StandardKey.Undo; enabled: editor.canUndo; onTriggered: editor.undo() }
+    Action { id: redo; text: qsTr("Redo"); shortcut: StandardKey.Redo; enabled: editor.canRedo; onTriggered: editor.redo() }
+    Action { id: find; text: qsTr("Find…"); shortcut: StandardKey.Find; onTriggered: finder.show() }
+    Action { id: findOn; text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
+    Action { id: findBack; text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }
+    Action { id: comment; text: qsTr("Comment"); shortcut: "Ctrl+/"; enabled: !!work.current; onTriggered: work.toggleComment(editor.selectionStart, editor.selectionEnd) }
+    Action { id: larger; text: qsTr("Larger Text"); shortcut: StandardKey.ZoomIn; onTriggered: settings.textSize = Math.min(settings.textSize + 1, 20) }
+    Action { id: smaller; text: qsTr("Smaller Text"); shortcut: StandardKey.ZoomOut; onTriggered: settings.textSize = Math.max(settings.textSize - 1, -5) }
+    Action { id: previewThis; text: qsTr("Preview This File"); shortcut: "Ctrl+R"; enabled: !!work.current; onTriggered: { window.started = true; window.preview(work.current) } }
+    Action { id: previewAgain; text: qsTr("Start Again"); shortcut: "Ctrl+Shift+R"; onTriggered: { window.started = true; window.preview() } }
+    Action { id: stop; text: qsTr("Stop"); enabled: work.running; onTriggered: work.stopPreview() }
+    Action { id: toProblem; text: qsTr("Go to Problem"); shortcut: "Ctrl+E"; enabled: work.problemLine > 0; onTriggered: status.go() }
+
     menuBar: window.mobile ? null : menus
     MenuBar {
         id: menus
         visible: !window.mobile
         Menu {
             title: qsTr("File")
-            Action { text: qsTr("Open…"); shortcut: StandardKey.Open; onTriggered: fileDialog.open() }
-            Action { text: qsTr("Open Folder…"); shortcut: "Ctrl+Shift+O"; onTriggered: folderDialog.open() }
+            MenuItem { action: openFile }
+            MenuItem { action: openFolder }
             MenuSeparator {}
-            Action { text: qsTr("Save"); shortcut: StandardKey.Save; enabled: work.current?.modified ?? false; onTriggered: work.save(work.current) }
-            Action { text: qsTr("Save All"); shortcut: "Ctrl+Alt+S"; enabled: work.modified; onTriggered: work.saveAll() }
-            Action { text: qsTr("Close File"); shortcut: StandardKey.Close; enabled: !!work.current; onTriggered: window.closeFile(work.current) }
+            MenuItem { action: save }
+            MenuItem { action: saveAll }
+            MenuItem { action: closeIt }
         }
         Menu {
             title: qsTr("Edit")
-            Action { text: qsTr("Undo"); shortcut: StandardKey.Undo; enabled: editor.canUndo; onTriggered: editor.undo() }
-            Action { text: qsTr("Redo"); shortcut: StandardKey.Redo; enabled: editor.canRedo; onTriggered: editor.redo() }
+            MenuItem { action: undo }
+            MenuItem { action: redo }
             MenuSeparator {}
-            Action { text: qsTr("Find…"); shortcut: StandardKey.Find; onTriggered: finder.show() }
-            Action { text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
-            Action { text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }
+            MenuItem { action: find }
+            MenuItem { action: findOn }
+            MenuItem { action: findBack }
             MenuSeparator {}
-            Action { text: qsTr("Comment"); shortcut: "Ctrl+/"; enabled: !!work.current; onTriggered: work.toggleComment(editor.selectionStart, editor.selectionEnd) }
+            MenuItem { action: comment }
         }
         Menu {
             title: qsTr("View")
-            Action { text: qsTr("Larger Text"); shortcut: StandardKey.ZoomIn; onTriggered: settings.textSize = Math.min(settings.textSize + 1, 20) }
-            Action { text: qsTr("Smaller Text"); shortcut: StandardKey.ZoomOut; onTriggered: settings.textSize = Math.max(settings.textSize - 1, -5) }
+            MenuItem { action: larger }
+            MenuItem { action: smaller }
         }
         Menu {
             title: qsTr("Preview")
-            Action { text: qsTr("Preview This File"); shortcut: "Ctrl+R"; enabled: !!work.current; onTriggered: window.preview(work.current) }
-            Action { text: qsTr("Start Again"); shortcut: "Ctrl+Shift+R"; onTriggered: window.preview() }
-            Action { text: qsTr("Stop"); enabled: work.running; onTriggered: work.stopPreview() }
-            Action { text: qsTr("Go to Problem"); shortcut: "Ctrl+E"; enabled: work.problemLine > 0; onTriggered: status.go() }
+            MenuItem { action: previewThis }
+            MenuItem { action: previewAgain }
+            MenuItem { action: stop }
+            MenuItem { action: toProblem }
         }
+    }
+    // All of it in one, where there is no menu bar.
+    component Entry: MenuItem {
+        implicitHeight: visible ? 44 : 0
+        contentItem: Text { text: parent.text; color: Theme.text; opacity: parent.enabled ? 1 : 0.4; verticalAlignment: Text.AlignVCenter; leftPadding: 6 }
+        background: Rectangle { color: parent.highlighted || parent.down ? Theme.chosen : "transparent" }
+    }
+    Menu {
+        id: more
+        width: 240
+        height: Math.min(implicitHeight, window.height - 80)
+        background: Rectangle { color: Theme.side; border.color: Theme.line; radius: 10 }
+        Entry { action: openFile }
+        Entry { action: openFolder }
+        Entry { text: qsTr("Files of %1").arg(work.folder.split("/").pop()); visible: !side.visible; onTriggered: drawer.open() }
+        Entry { action: save }
+        Entry { action: saveAll }
+        Entry { action: undo }
+        Entry { action: redo }
+        Entry { action: find }
+        Entry { action: comment }
+        Entry { action: larger }
+        Entry { action: smaller }
+        Entry { action: previewAgain }
+    }
+    Drawer {
+        id: drawer
+        width: Math.min(300, window.width - 60)
+        height: window.height
+        background: Rectangle { color: Theme.side }
+        FileList { anchors.fill: parent; anchors.topMargin: window.contentItem.SafeArea.margins.top; onPicked: drawer.close() }
     }
 
     RowLayout {
@@ -179,53 +244,12 @@ ApplicationWindow {
 
         // The folder's files
         Rectangle {
+            id: side
             Layout.fillHeight: true
             Layout.preferredWidth: 200
             visible: window.width >= 720 && work.names.length > 0
             color: Theme.side
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 0
-                Label {
-                    Layout.fillWidth: true
-                    Layout.margins: 12
-                    Layout.bottomMargin: 6
-                    text: work.folder.split("/").pop()
-                    color: Theme.faint
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideMiddle
-                }
-                ListView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    leftMargin: 6
-                    model: work.names
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: Tool {
-                        id: entry
-                        required property string modelData
-                        readonly property string path: work.folder + "/" + modelData
-                        width: ListView.view.width - 12
-                        text: modelData
-                        checked: work.current?.path === path
-                        contentItem: RowLayout {
-                            Label {
-                                Layout.fillWidth: true
-                                text: entry.text
-                                color: Theme.text
-                                elide: Text.ElideLeft
-                            }
-                            Rectangle { // the one in the preview
-                                visible: work.running && work.previewed === entry.path
-                                implicitWidth: 7; implicitHeight: 7; radius: 4
-                                color: Theme.accent
-                            }
-                        }
-                        onClicked: work.openName(modelData)
-                    }
-                }
-            }
+            FileList { anchors.fill: parent }
         }
 
         ColumnLayout {
@@ -236,6 +260,12 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.margins: 6
                 spacing: 6
+                Tool {
+                    visible: window.mobile
+                    text: "☰"
+                    Accessible.name: qsTr("Menu")
+                    onClicked: more.popup(this, 0, height + 4)
+                }
                 ListView {
                     Layout.fillWidth: true
                     implicitHeight: 32
@@ -283,7 +313,13 @@ ApplicationWindow {
                     strong: !work.running || work.previewed !== work.current?.path
                     text: work.running && !strong ? qsTr("Stop") : qsTr("Preview")
                     enabled: !!work.current
-                    onClicked: strong ? window.preview(work.current) : work.stopPreview()
+                    onClicked: {
+                        window.started = true
+                        if (strong)
+                            window.preview(work.current)
+                        else
+                            work.stopPreview()
+                    }
                 }
             }
 
@@ -418,6 +454,52 @@ ApplicationWindow {
                 }
                 HoverHandler { enabled: work.problemLine > 0; cursorShape: Qt.PointingHandCursor }
                 TapHandler { enabled: work.problemLine > 0; onTapped: status.go() }
+            }
+        }
+    }
+
+    component FileList: ColumnLayout {
+        id: list
+        signal picked()
+        spacing: 0
+        Label {
+            Layout.fillWidth: true
+            Layout.margins: 12
+            Layout.bottomMargin: 6
+            text: work.folder.split("/").pop()
+            color: Theme.faint
+            font.weight: Font.DemiBold
+            elide: Text.ElideMiddle
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            leftMargin: 6
+            model: work.names
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Tool {
+                id: entry
+                required property string modelData
+                readonly property string path: work.folder + "/" + modelData
+                width: ListView.view.width - 12
+                implicitHeight: window.mobile ? 44 : 32
+                text: modelData
+                checked: work.current?.path === path
+                contentItem: RowLayout {
+                    Label {
+                        Layout.fillWidth: true
+                        text: entry.text
+                        color: Theme.text
+                        elide: Text.ElideLeft
+                    }
+                    Rectangle { // the one in the preview
+                        visible: work.running && work.previewed === entry.path
+                        implicitWidth: 7; implicitHeight: 7; radius: 4
+                        color: Theme.accent
+                    }
+                }
+                onClicked: { work.openName(modelData); list.picked() }
             }
         }
     }

@@ -25,6 +25,8 @@ class Workspace : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString problemName READ problemName NOTIFY problemChanged)
     Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged)
+    // One window at a time, and touch: Android. FACET_MOBILE=1 shows it so on a computer.
+    Q_PROPERTY(bool mobile READ mobile CONSTANT)
     Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
     Q_PROPERTY(qreal textSize READ textSize WRITE setTextSize NOTIFY fontChanged) // more or less than the usual
 public:
@@ -42,12 +44,19 @@ public:
     QString problem() const { return m_problem.isEmpty() ? m_session.problem() : m_problem; }
     QString problemName() const;
     int problemLine() const { return m_problem.isEmpty() ? m_session.problemLine() : 0; }
+    static bool mobile();
     QFont font() const;
     qreal textSize() const { return m_textSize; }
     void setTextSize(qreal s);
     Session *session() { return &m_session; }
 
     Q_INVOKABLE QUrl url(const QString &path) const; // of a path as given on the command line
+    // Android's pickers give addresses instead of paths. This is the path of one in the shared
+    // folders or on a card; empty for others.
+    static QString sharedPath(const QUrl &picked);
+    // Whether Facet may open files in the shared folders. If not, Android can be asked.
+    Q_INVOKABLE bool mayReadShared() const;
+    Q_INVOKABLE void askForShared();
     Q_INVOKABLE bool open(const QUrl &fileOrFolder);
     Q_INVOKABLE void openSample();
     Q_INVOKABLE void openName(const QString &name);

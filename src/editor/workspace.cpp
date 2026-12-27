@@ -11,6 +11,10 @@
 #include <QTextBlock>
 #include <QTextCursor>
 
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#endif
+
 // The program that shows the preview: this one, except in the tests.
 static QString program()
 {
@@ -82,9 +86,56 @@ void Workspace::markProblem()
 
 QUrl Workspace::url(const QString &path) const { return QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()); }
 
+bool Workspace::mobile()
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return qEnvironmentVariableIntValue("FACET_MOBILE") != 0;
+#endif
+}
+
+QString Workspace::sharedPath(const QUrl &picked)
+{
+    if (picked.host() != "com.android.externalstorage.documents")
+        return {};
+    // /tree/primary%3ADocuments%2Fapp, /document/1A2B-3C4D%3Aapp%2FMain.qml, or one after the other
+    const QStringList parts = picked.path(QUrl::FullyEncoded).split('/', Qt::SkipEmptyParts);
+    if (parts.size() < 2)
+        return {};
+    const QString id = QUrl::fromPercentEncoding(parts.last().toUtf8());
+    const qsizetype colon = id.indexOf(':');
+    if (colon < 0)
+        return {};
+    const QString volume = id.left(colon), rest = id.mid(colon + 1);
+    return QDir::cleanPath((volume == "primary" ? QStringLiteral("/storage/emulated/0") : "/storage/" + volume) + '/' + rest);
+}
+
+bool Workspace::mayReadShared() const
+{
+#ifdef Q_OS_ANDROID
+    return QJniObject::callStaticMethod<jboolean>("io/github/deveshrai/facet/Shared", "allowed", "(Landroid/content/Context;)Z",
+                                                  QNativeInterface::QAndroidApplication::context().object());
+#else
+    return true;
+#endif
+}
+
+void Workspace::askForShared()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>("io/github/deveshrai/facet/Shared", "ask", "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
+#endif
+}
+
 bool Workspace::open(const QUrl &url)
 {
-    const QFileInfo info(url.isLocalFile() ? url.toLocalFile() : url.toString());
+    if (url.scheme() == "content" && sharedPath(url).isEmpty()) {
+        setProblem(tr("Facet can open files in the device's shared folders and on cards, not from there"));
+        return false;
+    }
+    const QFileInfo info(url.scheme() == "content" ? sharedPath(url) : url.isLocalFile() ? url.toLocalFile() : url.toString());
     if (!info.exists()) {
         setProblem(tr("There is no %1").arg(info.filePath()));
         return false;
