@@ -35,6 +35,10 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <!-- The editor and its preview talk to each other, also when one of them isn't in front. -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
 
             <meta-data
                 android:name="android.app.arguments"
@@ -55,6 +59,10 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <!-- The editor and its preview talk to each other, also when one of them isn't in front. -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
         </activity>
 
         <provider

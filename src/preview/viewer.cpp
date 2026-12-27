@@ -2,7 +2,11 @@
 #include "viewer.h"
 #include "state.h"
 
+#include <private/qqmlmetatype_p.h>
+#include <private/qv4compileddata_p.h>
+
 #include <QCommandLineParser>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -119,9 +123,21 @@ private:
         return all;
     }
 
-    // True if the file could be started. What was there before stays if not.
-    bool load()
+    // Qt remembers the types of each file for the whole process, not for each engine, and takes the
+    // new file for the old one: a component written into it since then "is not a type". Hot reload
+    // makes it forget the same way.
+    void forgetTypes()
     {
+        const QDir folder(QFileInfo(m_url.toLocalFile()).path());
+        for (const QString &name : folder.entryList({"*.qml"_L1, "*.js"_L1, "*.mjs"_L1}, QDir::Files))
+            while (const auto unit = QQmlMetaType::obtainCompilationUnit(QUrl::fromLocalFile(folder.filePath(name))))
+                QQmlMetaType::deepClearCompositeType(unit);
+    }
+
+    // True if the file could be started. What was there before stays if not.
+    bool load(bool keepState = true)
+    {
+        forgetTypes();
         auto app = std::make_unique<App>();
         connect(app->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit);
         connect(app->engine.get(), &QQmlEngine::exit, qApp, &QCoreApplication::exit);
@@ -138,7 +154,9 @@ private:
             app->component->completeCreate();
         }
         if (!app->root) {
-            tell({{"is"_L1, m_app ? "refused"_L1 : "failed"_L1}, {"why"_L1, app->component->errorString()}});
+            tell({{"is"_L1, m_app && keepState ? "refused"_L1 : "failed"_L1}, {"why"_L1, app->component->errorString()}});
+            if (!keepState)
+                m_app.reset(); // that was another file
             if (!m_app)
                 sayWhy(app->component->errorString());
             return false;
@@ -146,7 +164,7 @@ private:
         app->singletons = singletons(app->engine.get());
         app->begins = State::read(app->root, app->singletons);
         app->stacked = State::stacked(app->root);
-        if (m_app) {
+        if (m_app && keepState) {
             const State::Values now = State::read(m_app->root, m_app->singletons), before = m_app->begins;
             State::restore(app->root, app->singletons, before, now, app->begins);
             // Again when it has its size: how far something is scrolled depends on that.
@@ -168,6 +186,7 @@ private:
         const QString why = lines.isEmpty() ? QString() : QString(lines.last()).remove(folder);
         if (m_message) {
             m_message->root->setProperty("why", why);
+            m_message->window()->setTitle(m_url.fileName());
             return;
         }
         auto message = std::make_unique<App>();
@@ -197,7 +216,7 @@ Window {
         present(w);
     }
 
-    void present(QQuickWindow *w)
+    void present(QQuickWindow *w, bool minimized = false)
     {
 #ifdef Q_OS_ANDROID
         w->showMaximized();
@@ -206,7 +225,7 @@ Window {
             w->setGeometry(m_geometry);
         if (!m_size.isEmpty())
             w->resize(m_size);
-        if (m_hidden)
+        if (minimized)
             w->showMinimized(); // where the one before was
         else
             w->show();
@@ -221,6 +240,7 @@ Window {
         if (before && before->isVisible())
             m_geometry = before->geometry();
         const bool active = before && before->isActive();
+        const bool minimized = before && before->windowStates() & Qt::WindowMinimized;
         QQuickWindow *w = m_app->window();
         if (QQuickItem *item = m_app->item()) {
             const bool first = !m_host;
@@ -232,18 +252,20 @@ Window {
                 connect(m_host, &QQuickWindow::heightChanged, this, &Viewer::fit);
             }
             w = m_host;
+            m_host->setTitle(m_url.fileName());
             if (first && item->width() > 0 && item->height() > 0)
                 w->resize(item->size().toSize());
             item->setParentItem(m_host->contentItem());
             m_old.reset();
         } else if (w && m_host) {
             m_host->deleteLater();
+            m_host = nullptr;
         }
         if (!w) {
             m_old.reset();
             return; // something without a window: nothing to see, and nothing wrong
         }
-        present(w);
+        present(w, minimized);
         fit();
         if (active)
             w->requestActivate();
@@ -285,7 +307,7 @@ Window {
     {
         const QWindow *w = window();
         const Qt::ApplicationState s = qApp->applicationState();
-        const bool hidden = w && (!w->isVisible() || w->windowStates() & Qt::WindowMinimized
+        const bool hidden = w && (w->windowStates() & Qt::WindowMinimized
                                   || (m_mobile && (s == Qt::ApplicationHidden || s == Qt::ApplicationSuspended)));
         if (hidden == m_hidden)
             return;
@@ -326,13 +348,26 @@ Window {
                 tell({{"is"_L1, "stacked"_L1}}); // starting it again would lose the pages on the stack
             else if (load())
                 m_note.start();
+        } else if (what == "open"_L1) { // another file
+            waitForFiles(o);
+            m_url = QUrl::fromEncoded(o["file"_L1].toString().toLatin1());
+            m_saved = {};
+            if (m_host)
+                m_geometry = m_host->geometry();
+            load(false);
+            if (QWindow *w = window()) {
+                w->setProperty("_q_showWithoutActivating", true);
+                if (w->windowStates() & Qt::WindowMinimized)
+                    w->showNormal();
+                w->raise();
+            }
         } else if (what == "look"_L1) {
             m_size = {o["width"_L1].toInt(), o["height"_L1].toInt()};
             constexpr Qt::ColorScheme schemes[] = {Qt::ColorScheme::Unknown, Qt::ColorScheme::Light, Qt::ColorScheme::Dark};
             qApp->styleHints()->setColorScheme(schemes[qBound(0, o["scheme"_L1].toInt(), 2)]);
             if (o.contains("state"_L1))
                 m_saved = o["state"_L1].toObject();
-            if (QWindow *w = window(); w && !m_size.isEmpty())
+            if (QWindow *w = window(); w && !m_size.isEmpty() && !m_mobile)
                 w->resize(m_size);
         } else if (what == "front"_L1) {
             if (QWindow *w = window()) {
@@ -371,7 +406,7 @@ Window {
         m_control.flush();
     }
 
-    const QUrl m_url;
+    QUrl m_url;
     const int m_run;
     const bool m_testing;
 #ifdef Q_OS_ANDROID
@@ -405,6 +440,8 @@ int runViewer(int argc, char *argv[])
 {
     // Only here: the editor itself never takes connections.
     QQmlDebuggingEnabler::enableDebugging(false);
+    // The text comes from the editor, not from the disk, which the cache on disk goes by.
+    qputenv("QML_DISABLE_DISK_CACHE", "1");
     QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(true);
 #ifdef Q_OS_MACOS

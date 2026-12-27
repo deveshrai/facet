@@ -104,6 +104,7 @@ ApplicationWindow {
         }
     }
 
+    onActiveChanged: if (active) work.refresh() // files may have changed while another program was in front
     onClosing: close => {
         if (work.modified && !sure) {
             close.accepted = false

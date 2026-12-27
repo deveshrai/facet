@@ -47,16 +47,17 @@ int main(int argc, char *argv[])
         s.ask(e);
         return spy.wait(4000) ? spy.first().first().toJsonValue() : QJsonValue();
     };
+    QTemporaryDir pictures; // not in the app's folder: the preview can't write there
     const auto picture = [&](const QString &name) {
-        const QString p = dir.filePath(name);
+        const QString p = pictures.filePath(name);
         QFile::remove(p);
         QSignalSpy spy(&s, &Session::answered);
         s.picture(p);
-        spy.wait(4000);
+        while ((spy.isEmpty() || !spy.takeFirst().first().toJsonValue().isBool()) && spy.wait(8000)) {} // answers to other questions may come first
         return QImage(p).convertToFormat(QImage::Format_RGB32);
     };
     const auto start = [&] {
-        s.show(main);
+        s.show(main, {}, true);
         return QTest::qWaitFor([&] { return s.state() == Session::Running; }, 15000);
     };
     const auto settle = [&] { // two answers with nothing new in between
@@ -75,8 +76,8 @@ int main(int argc, char *argv[])
     for (int i = 1; i <= edits; ++i) {
         const QString file = good.keys().at(random.bounded(good.size()));
         QString t = good.value(file);
-        const QRegularExpression *kinds[] = {&number, &color, &text, &line, &item, &number, &color};
-        const int kind = random.bounded(7);
+        const QRegularExpression *kinds[] = {&number, &color, &text, &line, &item, &number, &color, &item};
+        const int kind = random.bounded(8);
         QList<QRegularExpressionMatch> all;
         for (auto it = kinds[kind]->globalMatch(t); it.hasNext();)
             all << it.next();
@@ -90,6 +91,7 @@ int main(int argc, char *argv[])
         case 1: case 6: by = u"\"#%1\""_s.arg(random.bounded(0x1000000), 6, 16, QChar('0')); what = "color"; break;
         case 2: by = u"text: \"T%1\""_s.arg(i); what = "text"; break;
         case 3: by.clear(); what = "line taken out"; break;
+        case 7: by = m.captured(1) + u"component New%1: Rectangle { width: 8; height: 8; color: \"blue\" }\n"_s.arg(i) + m.captured(1) + u"New%1 {}\n"_s.arg(i) + m.captured(); what = "new component"; break;
         case 4: by = m.captured(1) + u"Rectangle { width: 7; height: 7; color: \"red\" }\n"_s + m.captured(); what = "new item"; break;
         }
         t.replace(m.capturedStart(), m.capturedLength(), by);
@@ -174,7 +176,10 @@ int main(int argc, char *argv[])
             }
             if (share > 0.3) {
                 ++wrong;
-                out << i << ": differs from a fresh start in " << share << "% (last: " << what << ' ' << where << ')' << Qt::endl;
+                out << i << ": differs from a fresh start in " << share << "% (last: " << what << ' ' << where << ')';
+                if (hot.size() != fresh.size())
+                    out << " size " << hot.width() << 'x' << hot.height() << " and " << fresh.width() << 'x' << fresh.height();
+                out << Qt::endl;
                 if (const QString to = qEnvironmentVariable("FACET_PICTURES"); !to.isEmpty()) {
                     hot.save(to + u"/soak-%1-hot.png"_s.arg(i));
                     fresh.save(to + u"/soak-%1-fresh.png"_s.arg(i));

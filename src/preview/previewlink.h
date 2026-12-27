@@ -28,6 +28,7 @@ public:
     bool isConnected() const;
 
     void send(const QString &path, const QByteArray &contents);
+    void sendFolder(const QString &path, const QStringList &entries);
     void apply(); // the files sent since the last time
 
 signals:

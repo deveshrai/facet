@@ -2,11 +2,14 @@
 
 ## 0.1.1
 
-- *Undo* and *Redo* in the menu are no longer grey when there is something to undo.
+- Previewing another file takes a moment instead of a new start: it opens in the preview that's there.
+- Components written while the preview runs are known to it at once, in files of their own or with
+  `component` in the same file. They were "not a type" until it was started again.
+- Files changed by another program show in the preview when you come back to Facet, open or not.
 - A file with a mistake from the start has a preview that says what's wrong, instead of none.
-- Android, built from source: a menu, the folder's files in a drawer on phones, folders in the shared storage,
-  and a preview that starts again
-  properly. Back puts it out of sight, and *Preview* brings it back as it was.
+- *Undo* and *Redo* in the menu are no longer grey when there is something to undo.
+- For Android, built from source: a menu, the folder's files in a drawer on phones, folders in the shared
+  storage. Back puts the preview out of sight, and *Preview* brings it back as it was.
 
 ## 0.1.0
 

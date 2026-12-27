@@ -40,7 +40,9 @@ public:
     QString problemFile() const { return m_where; }
     QString file() const { return m_file; }
 
-    void show(const QString &file, const QRect &geometry = {});
+    // In the viewer that runs, if there is one; `again`: in a new one all the same.
+    void show(const QString &file, const QRect &geometry = {}, bool again = false);
+    void refresh(bool apply = true); // looks whether files have changed on disk
     void stop();
     // What a file holds now, saved or not. Shows up in the preview at once.
     void setText(const QString &file, const QString &text);
@@ -97,5 +99,8 @@ private:
     State m_state = Stopped;
     bool m_hidden = false;
     bool m_loaded = false; // the viewer has something on screen
-    QTimer m_restart;
+    QHash<QString, QByteArray> m_served; // files the preview asked for, as it got them
+    QHash<QString, QStringList> m_folders; // and what was in the folders
+    void sendFolders();
+    QTimer m_restart, m_answer;
 };

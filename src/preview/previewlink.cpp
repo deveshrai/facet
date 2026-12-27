@@ -43,6 +43,8 @@ bool PreviewLink::isConnected() const { return m_connection->isConnected(); }
 
 void PreviewLink::send(const QString &path, const QByteArray &contents) { m_client->sendFile(path, contents); }
 
+void PreviewLink::sendFolder(const QString &path, const QStringList &entries) { m_client->sendDirectory(path, entries); }
+
 void PreviewLink::apply() { m_client->triggerLoad(QUrl()); }
 
 void PreviewLink::serve(const QString &path)

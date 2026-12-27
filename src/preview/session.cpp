@@ -72,6 +72,9 @@ Session::Session(const QString &program, QObject *parent)
             check();
         }
     });
+    m_answer.setSingleShot(true);
+    m_answer.setInterval(3000);
+    connect(&m_answer, &QTimer::timeout, this, &Session::restart);
     m_restart.setSingleShot(true);
     m_restart.setInterval(0);
     connect(&m_restart, &QTimer::timeout, this, &Session::restart);
@@ -108,13 +111,46 @@ void Session::setProblem(const QString &message)
     emit problemChanged();
 }
 
-void Session::show(const QString &file, const QRect &geometry)
+void Session::show(const QString &file, const QRect &geometry, bool again)
 {
     m_file = file;
     m_geometry = geometry;
     m_kept = {};
     m_crashes = 0;
-    restart();
+    if (m_state != Running || !m_viewer || !m_link || !m_link->isConnected() || again) {
+        restart();
+        return;
+    }
+    // The viewer that runs can show this one, too. If it hangs, a new one.
+    m_loaded = false;
+    m_fromViewer.clear();
+    setState(Starting);
+    check();
+    refresh(false);
+    m_link->send(m_base + 's', QByteArray::number(++m_stamp));
+    tell({{"do"_L1, "open"_L1}, {"file"_L1, QString::fromLatin1(QUrl::fromLocalFile(m_file).toEncoded())},
+          {"stamp"_L1, QString(m_base + 's')}, {"number"_L1, m_stamp}});
+    m_answer.start();
+}
+
+// Files the preview has read, which are different by now: another program has changed them.
+void Session::refresh(bool apply)
+{
+    if (!m_link || !m_link->isConnected())
+        return;
+    bool any = false;
+    for (auto it = m_served.begin(); it != m_served.end(); ++it) {
+        QByteArray now;
+        if (m_texts.contains(it.key()) || !contents(it.key(), &now) || now == *it)
+            continue;
+        *it = now;
+        m_link->send(it.key(), now);
+        any = true;
+    }
+    if (any && apply)
+        sendChange();
+    else if (!apply)
+        sendFolders();
 }
 
 void Session::restart()
@@ -132,8 +168,13 @@ void Session::restart()
         setProblem(tr("The preview can't start: %1").arg(m_server.errorString()));
         return;
     }
-    m_link = std::make_unique<PreviewLink>(m_base + "p"_L1, [this](const QString &p, QByteArray *c) { return contents(p, c); },
-                                           [this](const QString &p) { return entries(p); });
+    m_link = std::make_unique<PreviewLink>(m_base + "p"_L1, [this](const QString &p, QByteArray *c) {
+                                               const bool there = contents(p, c);
+                                               if (there && p != m_base + 's')
+                                                   m_served.insert(p, *c);
+                                               return there;
+                                           },
+                                           [this](const QString &p) { return m_folders.insert(p, entries(p)).value(); });
     connect(m_link.get(), &PreviewLink::connected, this, [this] {
         for (auto it = m_texts.cbegin(); it != m_texts.cend(); ++it)
             m_link->send(it.key(), it.value());
@@ -160,6 +201,9 @@ void Session::restart()
 
 void Session::stop()
 {
+    m_answer.stop();
+    m_served.clear();
+    m_folders.clear();
     if (m_state == Stopped && !m_link)
         return;
     tell({{"do"_L1, "quit"_L1}});
@@ -207,8 +251,27 @@ void Session::setText(const QString &file, const QString &text)
     sendChange();
 }
 
+// The preview remembers what was in a folder. A component made since then would be unknown to it.
+void Session::sendFolders()
+{
+    for (auto it = m_folders.begin(); it != m_folders.end(); ++it) {
+        const QStringList now = entries(it.key());
+        if (now == *it)
+            continue;
+        *it = now;
+        m_link->sendFolder(it.key(), now);
+        // Whether a singleton is declared can change with any file.
+        if (const QString q = it.key() + "/qmldir"_L1; m_served.contains(q) || now.contains("qmldir"_L1)) {
+            QByteArray c;
+            if (contents(q, &c))
+                m_link->send(q, c);
+        }
+    }
+}
+
 void Session::sendChange()
 {
+    sendFolders();
     m_link->send(m_base + 's', QByteArray::number(++m_stamp));
     tell({{"do"_L1, "change"_L1}, {"stamp"_L1, QString(m_base + 's')}, {"number"_L1, m_stamp}});
 }
@@ -271,6 +334,8 @@ void Session::fromViewer(const QJsonObject &o)
     if (m_state == Stopped)
         return; // last words
     const QString what = o["is"_L1].toString();
+    if (what == "loaded"_L1 || what == "failed"_L1)
+        m_answer.stop();
     if (what == "here"_L1) {
         sendLook(true); // before it shows anything
     } else if (what == "loaded"_L1) {

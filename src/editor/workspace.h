@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE bool saveAll();
 
     Q_INVOKABLE void preview(File *f, const QRect &geometry); // null: the same one again
+    Q_INVOKABLE void refresh() { m_session.refresh(); }
     Q_INVOKABLE void showPreview() { m_session.bringToFront(); }
     Q_INVOKABLE void stopPreview() { m_session.stop(); }
     Q_INVOKABLE void look(int width, int height, int scheme);

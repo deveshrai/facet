@@ -290,7 +290,7 @@ void Workspace::preview(File *f, const QRect &geometry)
     if (m_previewed.isEmpty())
         return;
     emit previewedChanged();
-    m_session.show(m_previewed, geometry);
+    m_session.show(m_previewed, geometry, !f);
 }
 
 void Workspace::look(int width, int height, int scheme) { m_session.setLook({width, height}, Session::Scheme(scheme)); }

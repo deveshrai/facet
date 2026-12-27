@@ -41,7 +41,7 @@ Rectangle {
     qint64 until(const QString &e, const QJsonValue &v, int most = 5000)
     {
         QElapsedTimer t;
-        for (t.start(); t.elapsed() < most && s->state() == Session::Running; QTest::qWait(3))
+        for (t.start(); t.elapsed() < most && s->state() != Session::Stopped; QTest::qWait(3))
             if (ask(e) == v)
                 return t.elapsed();
         qWarning() << e << "is" << ask(e) << "not" << v << "; problem:" << s->problem();
@@ -206,6 +206,82 @@ private slots:
         QCOMPARE(ask("count"_L1), QJsonValue(5));
     }
 
+    void anotherFileInTheSameViewer()
+    {
+        const QString other = dir.filePath("Other.qml"_L1), broken = dir.filePath("Broken.qml"_L1), part = dir.filePath("Piece.qml"_L1);
+        const auto write = [](const QString &p, const QByteArray &t) { QFile f(p); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(t); };
+        write(other, "import QtQuick\nimport QtQuick.Controls.Basic\nApplicationWindow { property int count: 1; property string shade: \"other\" + p.n; visible: true; Piece { id: p } }\n");
+        write(part, "import QtQuick\nItem { property int n: 1 }\n");
+        write(broken, "import QtQuick\nItem { nothing: 1 }\n");
+        ask("count = 5; count"_L1);
+        const auto shows = [&](const QString &p, const QString &e, const QJsonValue &v) {
+            QElapsedTimer t;
+            t.start();
+            s->show(p);
+            const bool ok = until(e, v) >= 0;
+            qInfo() << QFileInfo(p).fileName() << "after" << t.elapsed() << "ms";
+            return ok;
+        };
+        QVERIFY(shows(other, "shade"_L1, "other1"_L1)); // item, then window
+        QCOMPARE(ask("count"_L1), QJsonValue(1)); // the other one's 5 isn't its business
+        s->show(broken);
+        QTRY_VERIFY_WITH_TIMEOUT(!s->problem().isEmpty(), 3000);
+        QVERIFY(shows(file, "shade"_L1, "#ff0000"_L1)); // back, after a message
+        QCOMPARE(s->problem(), QString());
+        QCOMPARE(ask("count"_L1), QJsonValue(0));
+        // changed by another program, and not open here
+        write(part, "import QtQuick\nItem { property int n: 2 }\n");
+        QVERIFY(shows(other, "shade"_L1, "other2"_L1));
+        write(part, "import QtQuick\nItem { property int n: 3 }\n");
+        s->refresh();
+        QVERIFY(until("shade"_L1, "other3"_L1) >= 0);
+        // one that hangs is replaced
+        QMetaObject::invokeMethod(s.get(), [this] { s->ask("(function() { while (true) {} })()"_L1); });
+        QTest::qWait(200);
+        s->show(file);
+        QTest::qWait(3200);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QVERIFY(until("shade"_L1, "#ff0000"_L1) >= 0);
+        for (const QString &p : {other, broken, part})
+            QFile::remove(p);
+    }
+
+    void inlineComponents()
+    {
+        ask("count = 5; count"_L1);
+        const auto page2 = [&](const QString &def, const QString &use) {
+            return with("    Text {"_L1, "    property alias it: it\n    "_L1 + use + " { id: it }\n    "_L1 + def + "\n    Text {"_L1);
+        };
+        s->setText(file, page2("component One: Item { property int n: 1 }"_L1, "One"_L1)); // a first one
+        QVERIFY(until("it.n"_L1, 1) >= 0);
+        s->setText(file, page2("component One: Item { property int n: 2 }"_L1, "One"_L1)); // changed
+        QVERIFY(until("it.n"_L1, 2) >= 0);
+        s->setText(file, page2("component Two: Item { property int n: 3 }"_L1, "Two"_L1)); // another name
+        QVERIFY(until("it.n"_L1, 3) >= 0);
+        s->setText(file, page2("component Two: Item { property int n: 4 } component One: Two { z: 1 }"_L1, "One"_L1)); // both
+        QVERIFY(until("it.n"_L1, 4) >= 0);
+        s->setText(file, page); // none
+        QVERIFY(until("typeof it"_L1, "undefined"_L1) >= 0);
+        QCOMPARE(ask("count"_L1), QJsonValue(5));
+        QCOMPARE(s->problem(), QString());
+    }
+
+    void newComponentWhileItRuns()
+    {
+        QCOMPARE(ask("count = 5; count"_L1), QJsonValue(5));
+        const QString made = dir.filePath("Made.qml"_L1);
+        s->setText(file, with("    Text {"_L1, "    property alias made: m\n    Made { id: m }\n    Text {"_L1));
+        QTRY_VERIFY_WITH_TIMEOUT(!s->problem().isEmpty(), 3000); // not there yet
+        QFile f(made);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nItem { property int n: 7 }\n");
+        f.close();
+        s->setText(file, with("    Text {"_L1, "    property alias made: m\n    Made { id: m; z: 1 }\n    Text {"_L1));
+        QVERIFY(until("made.n"_L1, 7) >= 0);
+        QCOMPARE(ask("count"_L1), QJsonValue(5));
+        QFile::remove(made);
+    }
+
     void sizeAndScheme()
     {
         s->setLook({390, 700}, Session::Dark);
@@ -230,6 +306,23 @@ private slots:
         s->bringToFront();
         QTRY_VERIFY_WITH_TIMEOUT(!s->hidden(), 3000);
         QCOMPARE(ask("count"_L1), QJsonValue(8));
+    }
+
+    void staysInSight() // while one window after the other takes its place
+    {
+        const QString app = "import QtQuick\nWindow { visible: true; width: 200; height: 200; property int n: 0 }\n"_L1;
+        s->setText(file, app);
+        s->show(file);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        for (int i = 1; i <= 25; ++i) {
+            s->setText(file, QString(app).replace("n: 0"_L1, "n: "_L1 + QString::number(i)));
+            if (i % 3)
+                QTest::qWait(i * 7 % 50);
+        }
+        QVERIFY(until("n"_L1, 25) >= 0);
+        QTest::qWait(600);
+        QVERIFY(!s->hidden());
+        QCOMPARE(ask("visibility === Window.Windowed"_L1), QJsonValue(true));
     }
 
     void backAfterACrash()
@@ -351,7 +444,7 @@ Item {
         QTest::qWait(300);
         QElapsedTimer t;
         t.start();
-        s->show(file);
+        s->show(file, {}, true);
         QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
         qInfo() << "running again after a hang in" << t.elapsed() << "ms";
         QCOMPARE(ask("shade"_L1), QJsonValue("#ff0000"_L1));

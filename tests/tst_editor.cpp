@@ -63,7 +63,7 @@ class tst_Editor : public QObject
     {
         QSignalSpy spy(work->session(), &Session::answered);
         work->session()->ask(e);
-        return spy.wait(3000) ? spy.first().first().toJsonValue() : QJsonValue("(no answer)"_L1);
+        return work->running() && spy.wait(1000) ? spy.first().first().toJsonValue() : QJsonValue("(no answer)"_L1);
     }
     void picture(const QString &name)
     {
