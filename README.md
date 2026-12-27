@@ -1,7 +1,7 @@
 # Facet
 
-**In the making.** The releases are for the Mac: [download](https://github.com/deveshrai/facet/releases). It
-also builds and runs on Android, where you can make it with Quarry: *File › Open from Git Link…*
+**In the making.** [Download](https://github.com/deveshrai/facet/releases) it for the Mac or Android. On Android
+you can also make it yourself with Quarry: *File › Open from Git Link…*
 
 An editor for Qt Quick interfaces with a live preview. You change the QML, and the interface changes
 as you watch, without a build. There are downloads for the Mac and,
