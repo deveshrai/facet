@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "workspace.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+
+// The whole editor, with keys and clicks, and the real preview beside it. With FACET_PICTURES set
+// to a folder it leaves pictures of both there.
+class tst_Editor : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir dir;
+    std::unique_ptr<QQmlApplicationEngine> engine;
+    QQuickWindow *window = nullptr;
+    Workspace *work = nullptr;
+    QQuickItem *text = nullptr;
+
+    QString path(const QString &name) const { return QFileInfo(dir.path()).canonicalFilePath() + '/' + name; }
+    void write(const QString &name, const QByteArray &t)
+    {
+        QFile f(path(name));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(t);
+    }
+    QByteArray read(const QString &name)
+    {
+        QFile f(path(name));
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    }
+    QString shown() const { return text->property("text").toString(); }
+    void cursorTo(const QString &what, bool after = true)
+    {
+        const qsizetype at = shown().indexOf(what);
+        QVERIFY2(at >= 0, qPrintable(what));
+        text->setProperty("cursorPosition", int(at + (after ? what.size() : 0)));
+    }
+    void type(const QString &t)
+    {
+        for (QChar c : t)
+            QTest::keyClick(window, c == '\n' ? Qt::Key_Return : Qt::Key(QKeySequence(c)[0].key()), Qt::NoModifier), void();
+    }
+    void put(const QString &t) // as typed, whatever the characters
+    {
+        for (QChar c : t) {
+            QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c)), release(QEvent::KeyRelease, 0, Qt::NoModifier, QString(c));
+            QCoreApplication::sendEvent(window, &press);
+            QCoreApplication::sendEvent(window, &release);
+        }
+    }
+    QJsonValue ask(const QString &e)
+    {
+        QSignalSpy spy(work->session(), &Session::answered);
+        work->session()->ask(e);
+        return spy.wait(3000) ? spy.first().first().toJsonValue() : QJsonValue("(no answer)"_L1);
+    }
+    void picture(const QString &name)
+    {
+        const QString to = qEnvironmentVariable("FACET_PICTURES");
+        if (to.isEmpty())
+            return;
+        QTest::qWait(400);
+        QVERIFY(window->grabWindow().save(to + '/' + name + ".png"_L1));
+        QSignalSpy spy(work->session(), &Session::answered);
+        work->session()->picture(to + '/' + name + "-preview.png"_L1);
+        spy.wait(3000);
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/FacetTest"_L1).removeRecursively();
+        QCoreApplication::setApplicationName("FacetTest");
+        QCoreApplication::setOrganizationName("FacetTest");
+        if (!qEnvironmentVariableIsSet("FACET_VIEWER"))
+            qputenv("FACET_VIEWER", FACET_PROGRAM);
+        QQuickStyle::setStyle("Basic");
+        write("Main.qml"_L1, "import QtQuick\n\nRectangle {\n    id: page\n    property int count: 0\n    width: 390; height: 844\n    color: \"#204060\"\n\n    Badge {\n        anchors.centerIn: parent\n        label: \"Hello\"\n    }\n}\n");
+        write("Badge.qml"_L1, "import QtQuick\n\nRectangle {\n    property alias label: t.text\n    width: 160; height: 60; radius: 30\n    color: \"#4fb8d8\"\n    Text { id: t; anchors.centerIn: parent; font.pixelSize: 24 }\n}\n");
+        engine = std::make_unique<QQmlApplicationEngine>();
+        engine->loadFromModule("Facet", "Main");
+        QVERIFY(!engine->rootObjects().isEmpty());
+        window = qobject_cast<QQuickWindow *>(engine->rootObjects().first());
+        work = window->property("work").value<Workspace *>();
+        text = window->property("editor").value<QQuickItem *>();
+        QVERIFY(work && text);
+        work->session()->testing = true;
+        QVERIFY(QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path()))));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+        QVERIFY2(work->problem().isEmpty(), qPrintable(work->session()->problemFile() + work->problem() + work->previewed()));
+        window->requestActivate();
+        text->forceActiveFocus();
+    }
+
+    void opensTheFolder()
+    {
+        QCOMPARE(work->names(), QStringList({"Badge.qml", "Main.qml"}));
+        QCOMPARE(work->current()->name(), "Main.qml"_L1);
+        QCOMPARE(work->previewed(), path("Main.qml"_L1));
+        picture("1-start"_L1);
+    }
+
+    void typingShowsInThePreview()
+    {
+        QCOMPARE(ask("count = 3; count"_L1), QJsonValue(3));
+        cursorTo("#204060"_L1);
+        for (int i = 0; i < 6; ++i)
+            QTest::keyClick(window, Qt::Key_Backspace);
+        put("7a2048"_L1);
+        QVERIFY(work->current()->modified());
+        QTRY_COMPARE_WITH_TIMEOUT(ask("\"\" + color"_L1), QJsonValue("#7a2048"_L1), 3000);
+        QCOMPARE(ask("count"_L1), QJsonValue(3));
+        QVERIFY(read("Main.qml"_L1).contains("#204060")); // not saved, and yet shown
+        picture("2-changed"_L1);
+    }
+
+    void otherFileSameUndo()
+    {
+        work->openName("Badge.qml"_L1);
+        QCOMPARE(work->files().size(), 2);
+        cursorTo("#4fb8d8"_L1);
+        for (int i = 0; i < 6; ++i)
+            QTest::keyClick(window, Qt::Key_Backspace);
+        put("ffd166"_L1);
+        QTRY_COMPARE_WITH_TIMEOUT(ask("\"\" + children[0].color"_L1), QJsonValue("#ffd166"_L1), 3000);
+        QCOMPARE(ask("count"_L1), QJsonValue(3));
+        picture("3-component"_L1);
+        // Each file keeps its own text and undo history.
+        work->show(work->files().at(0));
+        QVERIFY(shown().contains("#7a2048"_L1));
+        QMetaObject::invokeMethod(text, "undo");
+        QVERIFY(!shown().contains("#7a2048"_L1));
+        QMetaObject::invokeMethod(text, "redo");
+        QVERIFY(shown().contains("#7a2048"_L1));
+        work->show(work->files().at(1));
+        QVERIFY(shown().contains("#ffd166"_L1));
+    }
+
+    void mistakes()
+    {
+        work->show(work->files().at(0));
+        cursorTo("label: \"Hello\""_L1);
+        put("\n"_L1);
+        QMetaObject::invokeMethod(text, "insert", Q_ARG(int, text->property("cursorPosition").toInt()), Q_ARG(QString, "\n        lable: \"Oops\""_L1));
+        QTRY_VERIFY_WITH_TIMEOUT(work->problemLine() > 0, 3000);
+        QCOMPARE(work->problemName(), "Main.qml"_L1);
+        picture("4-mistake"_L1);
+        const int at = work->goToProblem();
+        QVERIFY(shown().mid(at).startsWith("lable"_L1));
+        while (shown().contains("lable"_L1) || shown().contains("\"Hello\"\n\n"_L1))
+            QMetaObject::invokeMethod(text, "undo");
+        QTRY_COMPARE_WITH_TIMEOUT(work->problem(), QString(), 3000);
+        QCOMPARE(ask("count"_L1), QJsonValue(3));
+    }
+
+    void newLines()
+    {
+        cursorTo("    Badge {"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        put("z: 5"_L1);
+        QVERIFY2(shown().contains("    Badge {\n        z: 5\n"_L1), qPrintable(shown()));
+        QTRY_COMPARE_WITH_TIMEOUT(ask("children[0].z"_L1), QJsonValue(5), 3000);
+        // between braces
+        cursorTo("        z: 5"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        put("Item {}"_L1);
+        QTest::keyClick(window, Qt::Key_Left);
+        QTest::keyClick(window, Qt::Key_Return);
+        put("x: 1"_L1);
+        QVERIFY2(shown().contains("        Item {\n            x: 1\n        }\n"_L1), qPrintable(shown()));
+    }
+
+    void commentsAndIndents()
+    {
+        const QString before = shown();
+        const int from = int(before.indexOf("        Item {"_L1)), to = int(before.indexOf("        }\n"_L1, from)) + 10;
+        work->toggleComment(from, to);
+        QVERIFY2(shown().contains("        // Item {\n        //     x: 1\n        // }\n"_L1), qPrintable(shown()));
+        work->toggleComment(from, to + 9);
+        QCOMPARE(shown(), before);
+        work->indent(from, to, false);
+        QVERIFY(shown().contains("            Item {\n                x: 1\n            }\n"_L1));
+        work->indent(from, to + 12, true);
+        QCOMPARE(shown(), before);
+    }
+
+    void finding()
+    {
+        const int first = work->find("parent"_L1, 0, false);
+        QCOMPARE(first, shown().indexOf("parent"_L1));
+        QCOMPARE(work->find("PARENT"_L1, first + 6, false), first); // around the end; any case
+        QCOMPARE(work->find("nowhere"_L1, 0, false), -1);
+    }
+
+    void saving()
+    {
+        QVERIFY(work->modified());
+        QVERIFY(work->saveAll());
+        QVERIFY(!work->modified());
+        QCOMPARE(QString::fromUtf8(read("Main.qml"_L1)), shown());
+        QVERIFY(read("Badge.qml"_L1).contains("#ffd166"));
+    }
+
+    void changedByAnotherProgram()
+    {
+        QByteArray t = read("Main.qml"_L1);
+        write("Main.qml"_L1, t.replace("#7a2048", "#0a5c36"));
+        QTRY_VERIFY_WITH_TIMEOUT(shown().contains("#0a5c36"_L1), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(ask("\"\" + color"_L1), QJsonValue("#0a5c36"_L1), 3000);
+        QVERIFY(!work->modified());
+    }
+
+    void closingAFileDropsItsChanges()
+    {
+        work->openName("Badge.qml"_L1);
+        cursorTo("#ffd166"_L1);
+        for (int i = 0; i < 6; ++i)
+            QTest::keyClick(window, Qt::Key_Backspace);
+        put("ffffff"_L1);
+        QTRY_COMPARE_WITH_TIMEOUT(ask("\"\" + children[0].color"_L1), QJsonValue("#ffffff"_L1), 3000);
+        work->close(work->current());
+        QCOMPARE(work->files().size(), 1);
+        QCOMPARE(work->current()->name(), "Main.qml"_L1);
+        QTRY_COMPARE_WITH_TIMEOUT(ask("\"\" + children[0].color"_L1), QJsonValue("#ffd166"_L1), 3000);
+    }
+
+    void aBrokenFileLeftBehind_data()
+    {
+        QTest::addColumn<int>("wait");
+        QTest::newRow("at once") << 0;
+        QTest::newRow("while it starts") << 60;
+        QTest::newRow("when it's there") << 900;
+    }
+    void aBrokenFileLeftBehind()
+    {
+        QFETCH(int, wait);
+        QTemporaryDir other;
+        QFile f(other.filePath("Bad.qml"_L1));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("\n  lable: \"Oops\"\nimport QtQuick\nItem {}\n");
+        f.close();
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(other.path())));
+        QTest::qWait(wait);
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+        QTest::qWait(700);
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+        QVERIFY2(work->problem().isEmpty(), qPrintable(work->session()->problemFile() + ' ' + work->problem()));
+        QCOMPARE(work->files().size(), 1);
+        QCOMPARE(ask("\"\" + color"_L1), QJsonValue("#0a5c36"_L1));
+    }
+
+    // Real apps, from their sources: FACET_APPS has their folders, separated by colons.
+    void realApps()
+    {
+        const QStringList apps = qEnvironmentVariable("FACET_APPS").split(':', Qt::SkipEmptyParts);
+        if (apps.isEmpty())
+            QSKIP("FACET_APPS isn't set");
+        for (const QString &a : apps) {
+            QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(a)));
+            QTest::qWait(2500);
+            const bool up = ask("1"_L1) == QJsonValue(1);
+            qInfo().noquote() << QFileInfo(a).fileName() << (up ? "shows" : "doesn't show") << work->problemName() << work->problem();
+            picture("app-"_L1 + QFileInfo(a).fileName());
+        }
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+    }
+
+    void unsavedChangesStopTheClosing()
+    {
+        cursorTo("#0a5c36"_L1);
+        put(" "_L1);
+        QVERIFY(work->modified());
+        QVERIFY(!window->close());
+        QVERIFY(window->isVisible());
+    }
+
+    void cleanupTestCase() { engine.reset(); }
+};
+
+QTEST_MAIN(tst_Editor)
+#include "tst_editor.moc"

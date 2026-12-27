@@ -1,19 +1,34 @@
 # Facet
 
-**Planned. There is nothing to install yet.**
+**In the making.** It works on the Mac, built from source. There is no release yet.
 
 An editor for Qt Quick interfaces with a live preview. You change the QML, and the interface changes
-as you watch, without a build. It is to run on Android, macOS, Windows and Linux.
+as you watch, without a build. The Mac comes first; Android, Windows and Linux are to follow.
+
+![Facet on the Mac, with one of Quarry's samples and its preview](docs/facet-mac.png)
 
 A facet is a face cut into a stone and polished. Facet comes from
-[Quarry](https://github.com/deveshrai/qt-android-fullport), the Qt IDE for Android, but it will be an app of
+[Quarry](https://github.com/deveshrai/quarry), the Qt IDE for Android, but it will be an app of
 its own: you won't need Quarry to use it.
 
-## What it will do
+## What it does now
 
-1. **Live preview.** Write QML on one side, see it on the other, at the size of a phone, a tablet or a
-   window, in light or dark.
-2. **Your real app, too.** Connect to an app that is running, on the same device or on another one, and
+- **Live preview.** What you type shows a moment later, saved or not. The app stays on the page it was on, and
+  its counters and other values stay.
+- **All files of a folder.** Edit a component or a singleton, and the page that uses it follows. No
+  CMake and no build: open the folder with the QML files.
+- **Phone, tablet or window**, in light or dark.
+- **Mistakes** are marked in the text, and the preview goes on with the last version that worked.
+- **A preview that hangs or crashes** leaves the editor alone. It has a process of its own.
+- Tabs, undo for each file, find, comments, indenting, and files changed by other programs.
+
+**What it can't show yet:** files that need types written in C++. An app that keeps its data in C++ shows
+without it, or not at all. Connecting to the real app is the answer to that, and comes later.
+
+## What comes next
+
+1. **Completion**, from Qt's QML language server.
+2. **Your real app, too.** Connect to one that is running, on the same device or on another one, and
    edit its interface while it runs. Edit on the computer, watch it on the tablet.
 3. **From the picture to the code.** Tap something in the preview to get to the lines that make it.
 4. **Edit without typing.** Colors, sizes, margins and fonts in a panel, written into your QML as if you
@@ -24,6 +39,17 @@ Your files stay plain QML. Facet adds nothing to them, so any other editor can o
 
 [docs/PLAN.md](docs/PLAN.md) has the steps and the open questions, and the
 [issues](https://github.com/deveshrai/facet/issues) follow them.
+
+## Building
+
+It needs Qt 6.12, whose hot reload it is made of.
+
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=~/Qt/6.12.0/macos
+    cmake --build build
+    ctest --test-dir build
+    open build/facet.app
+
+`tools/make-dmg.sh ~/Qt/6.12.0/macos` makes a disk image with an app that needs no Qt.
 
 ## License
 

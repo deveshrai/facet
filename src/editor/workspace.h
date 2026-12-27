@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "file.h"
+#include "session.h"
+
+#include <QFileSystemWatcher>
+#include <QFont>
+#include <QQuickTextDocument>
+#include <QUrl>
+
+// A folder, the files open from it, and the preview of one of them.
+class Workspace : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QQuickTextDocument *editor READ editor WRITE setEditor NOTIFY editorChanged)
+    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
+    Q_PROPERTY(QStringList names READ names NOTIFY folderChanged) // files, relative to the folder
+    Q_PROPERTY(QList<File *> files READ files NOTIFY filesChanged)
+    Q_PROPERTY(File *current READ current NOTIFY currentChanged)
+    Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
+    Q_PROPERTY(QString previewed READ previewed NOTIFY previewedChanged)
+    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
+    Q_PROPERTY(QString problemName READ problemName NOTIFY problemChanged)
+    Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged)
+    Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
+    Q_PROPERTY(qreal textSize READ textSize WRITE setTextSize NOTIFY fontChanged) // more or less than the usual
+public:
+    explicit Workspace(QObject *parent = nullptr);
+
+    QQuickTextDocument *editor() const { return m_editor; }
+    void setEditor(QQuickTextDocument *e);
+    QString folder() const { return m_folder; }
+    QStringList names() const { return m_names; }
+    QList<File *> files() const { return m_files; }
+    File *current() const { return m_current; }
+    bool modified() const;
+    QString previewed() const { return m_previewed; }
+    bool running() const { return m_session.state() != Session::Stopped; }
+    QString problem() const { return m_problem.isEmpty() ? m_session.problem() : m_problem; }
+    QString problemName() const;
+    int problemLine() const { return m_problem.isEmpty() ? m_session.problemLine() : 0; }
+    QFont font() const;
+    qreal textSize() const { return m_textSize; }
+    void setTextSize(qreal s);
+    Session *session() { return &m_session; }
+
+    Q_INVOKABLE bool open(const QUrl &fileOrFolder);
+    Q_INVOKABLE void openSample();
+    Q_INVOKABLE void openName(const QString &name);
+    Q_INVOKABLE void show(File *f);
+    Q_INVOKABLE void close(File *f); // whatever isn't saved is lost: ask first
+    Q_INVOKABLE bool save(File *f);
+    Q_INVOKABLE bool saveAll();
+
+    Q_INVOKABLE void preview(File *f, const QRect &geometry); // null: the same one again
+    Q_INVOKABLE void stopPreview() { m_session.stop(); }
+    Q_INVOKABLE void look(int width, int height, int scheme);
+
+    // Moves to what's wrong and returns the place for the cursor.
+    Q_INVOKABLE int goToProblem();
+    Q_INVOKABLE void rememberCursor(int position);
+    // For the editor. They return where the cursor goes, or a place to select.
+    Q_INVOKABLE int newLine(int from, int to);
+    Q_INVOKABLE void indent(int from, int to, bool out);
+    Q_INVOKABLE void toggleComment(int from, int to);
+    Q_INVOKABLE int find(const QString &what, int from, bool back) const; // the start, or -1
+
+signals:
+    void editorChanged();
+    void folderChanged();
+    void filesChanged();
+    void currentChanged(int cursor);
+    void modifiedChanged();
+    void previewedChanged();
+    void runningChanged();
+    void problemChanged();
+    void loadedAgain();
+    void fontChanged();
+
+private:
+    File *openFile(const QString &path);
+    void setFolder(const QString &path);
+    void list();
+    void leaveOthers();
+    void setProblem(const QString &p);
+    void markProblem();
+
+    QPointer<QQuickTextDocument> m_editor;
+    QString m_folder, m_previewed, m_problem;
+    qreal m_textSize = 0;
+    QStringList m_names;
+    QList<File *> m_files;
+    QPointer<File> m_current;
+    QFileSystemWatcher m_watcher;
+    Session m_session;
+};

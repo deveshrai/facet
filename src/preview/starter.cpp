@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "starter.h"
+
+#ifdef Q_OS_ANDROID
+#include <QCoreApplication>
+#include <QJniObject>
+#else
+#include <QProcess>
+#endif
+
+Starter::Starter(const QString &program, QObject *parent) : QObject(parent), m_program(program) {}
+
+Starter::~Starter() { stop(); }
+
+#ifdef Q_OS_ANDROID
+
+void Starter::start(const QStringList &arguments)
+{
+    QJniObject::callStaticMethod<void>("io/github/deveshrai/facet/ViewerActivity", "start",
+                                       "(Landroid/content/Context;Ljava/lang/String;)V",
+                                       QNativeInterface::QAndroidApplication::context().object(),
+                                       QJniObject::fromString(arguments.join('\t')).object<jstring>());
+}
+
+void Starter::stop() {} // Session asks the viewer to quit
+
+#else
+
+void Starter::start(const QStringList &arguments)
+{
+    stop();
+    m_process = new QProcess(this);
+    m_process->setProcessChannelMode(QProcess::ForwardedChannels);
+    connect(m_process, &QProcess::finished, this,
+            [this](int, QProcess::ExitStatus status) { emit ended(status == QProcess::CrashExit); });
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            emit ended(true);
+    });
+    m_process->start(m_program, arguments);
+}
+
+void Starter::stop()
+{
+    if (!m_process)
+        return;
+    m_process->disconnect(this);
+    if (m_process->state() != QProcess::NotRunning) {
+        m_process->terminate();
+        if (!m_process->waitForFinished(500)) { // it may hang: that's why it has its own process
+            m_process->kill();
+            m_process->waitForFinished(500);
+        }
+    }
+    m_process->deleteLater();
+    m_process = nullptr;
+}
+
+#endif

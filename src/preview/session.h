@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QHash>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QObject>
+#include <QPointer>
+#include <QRect>
+#include <QSize>
+#include <QTimer>
+
+#include <memory>
+
+class PreviewLink;
+class QLocalSocket;
+class Starter;
+
+// One preview: a viewer in its own process that shows a QML file and follows changes to it.
+class Session : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(State state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
+    Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged)
+    Q_PROPERTY(QString problemFile READ problemFile NOTIFY problemChanged)
+public:
+    enum State { Stopped, Starting, Running };
+    Q_ENUM(State)
+
+    explicit Session(const QString &program, QObject *parent = nullptr);
+    ~Session() override;
+
+    State state() const { return m_state; }
+    QString problem() const { return m_problem; } // empty: what is shown is what is written
+    int problemLine() const { return m_line; }
+    QString problemFile() const { return m_where; }
+    QString file() const { return m_file; }
+
+    void show(const QString &file, const QRect &geometry = {});
+    void stop();
+    // What a file holds now, saved or not. Shows up in the preview at once.
+    void setText(const QString &file, const QString &text);
+    void forget(const QString &file); // it is closed: what's on disk counts again
+    // How the preview looks at things. An empty size leaves the window as it is.
+    enum Scheme { AsSystem, Light, Dark };
+    Q_ENUM(Scheme)
+    void setLook(const QSize &size, Scheme scheme);
+
+    // For tests: the value of an expression in the running file.
+    void ask(const QString &expression);
+    void crash();
+    void picture(const QString &file); // answered when it's there
+    bool testing = false;
+
+signals:
+    void stateChanged();
+    void problemChanged();
+    void answered(const QJsonValue &value);
+    void loadedAgain(const QString &reason); // it couldn't be changed in place
+
+private:
+    void setState(State s);
+    void setProblem(const QString &message);
+    void check();
+    void sendLook();
+    QStringList entries(const QString &folder) const;
+    QByteArray qmldir(const QString &folder) const;
+    void restart();
+    void fromViewer(const QJsonObject &o);
+    void tell(const QJsonObject &o);
+    bool contents(const QString &path, QByteArray *out) const;
+
+    std::unique_ptr<Starter> m_starter;
+    std::unique_ptr<PreviewLink> m_link;
+    QLocalServer m_server;
+    QPointer<QLocalSocket> m_viewer;
+    QHash<QString, QByteArray> m_texts; // by path, of the files being edited
+    QHash<QString, QString> m_unreadable; // files with a syntax error, and which
+    QString m_file, m_problem, m_where, m_fromViewer;
+    QRect m_geometry;
+    QSize m_size;
+    Scheme m_scheme = AsSystem;
+    int m_line = 0;
+    int m_run = 0; // counts the viewers started
+    State m_state = Stopped;
+    bool m_crashed = false;
+    bool m_loaded = false; // the viewer has something on screen
+    QTimer m_restart;
+};

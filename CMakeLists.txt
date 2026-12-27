@@ -1,0 +1,61 @@
+cmake_minimum_required(VERSION 3.21)
+project(Facet VERSION 0.1.0 LANGUAGES CXX)
+
+# The hot reload Facet is built on came with Qt 6.12, and it uses private parts of Qt.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network QmlPrivate QmlDebugPrivate)
+qt_standard_project_setup(REQUIRES 6.12)
+
+# Everything that touches Qt's private preview service is in here.
+qt_add_library(preview STATIC
+    src/preview/previewlink.cpp src/preview/previewlink.h
+    src/preview/session.cpp src/preview/session.h
+    src/preview/starter.cpp src/preview/starter.h
+    src/preview/viewer.cpp src/preview/viewer.h
+)
+target_include_directories(preview PUBLIC src/preview)
+target_link_libraries(preview PUBLIC Qt6::Quick Qt6::Network PRIVATE Qt6::QmlDebugPrivate Qt6::QmlPrivate)
+
+# The editor, apart from the program so that the tests can use it too.
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_library(editor STATIC)
+qt_add_qml_module(editor
+    URI Facet
+    QML_FILES qml/Main.qml qml/Tool.qml qml/Theme.qml
+    SOURCES
+        src/editor/file.cpp src/editor/file.h
+        src/editor/highlighter.cpp src/editor/highlighter.h
+        src/editor/workspace.cpp src/editor/workspace.h
+    RESOURCES samples/Counter.qml
+)
+target_include_directories(editor PUBLIC src/editor)
+target_link_libraries(editor PUBLIC preview Qt6::QuickControls2)
+
+qt_add_executable(facet src/main.cpp)
+target_link_libraries(facet PRIVATE editor editorplugin)
+set_target_properties(facet PROPERTIES
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_NAME Facet
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.deveshrai.facet
+    WIN32_EXECUTABLE TRUE
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+    QT_ANDROID_PACKAGE_NAME io.github.deveshrai.facet
+    QT_ANDROID_MIN_SDK_VERSION 28
+)
+# The viewer shows other people's QML, which may use any of these.
+qt_import_qml_plugins(facet)
+
+if(NOT ANDROID)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(tst_preview tests/tst_preview.cpp)
+    target_link_libraries(tst_preview PRIVATE preview Qt6::Test)
+    target_compile_definitions(tst_preview PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
+    add_dependencies(tst_preview facet)
+    add_test(NAME preview COMMAND tst_preview)
+
+    qt_add_executable(tst_editor tests/tst_editor.cpp)
+    target_link_libraries(tst_editor PRIVATE editor editorplugin Qt6::Test)
+    target_compile_definitions(tst_editor PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
+    add_dependencies(tst_editor facet)
+    add_test(NAME editor COMMAND tst_editor)
+endif()
