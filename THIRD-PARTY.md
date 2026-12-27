@@ -3,7 +3,7 @@
 Facet is GPL-3.0 or later (`LICENSE`).
 
 **Qt 6.12.0**, © The Qt Company Ltd. and contributors, used under the GNU Lesser General Public License
-version 3 (`licenses/LGPL-3.0.txt`, which adds to the GPL in `LICENSE`). It is in the downloads as separate
+version 3 (`LICENSES/LGPL-3.0-only.txt`, which adds to the GPL in `LICENSE`). It is in the downloads as separate
 shared libraries, which you may replace with your own build.
 
 - **Mac:** The Qt Company's own build, unchanged, without its FFmpeg plugin. Source:

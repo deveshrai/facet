@@ -8,8 +8,9 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Facet contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The license Qt is used under, for the downloads.
 [[annotations]]
-path = "licenses/**"
-precedence = "override"
-SPDX-FileCopyrightText = "Free Software Foundation, Inc."
-SPDX-License-Identifier = "LGPL-3.0-only"
+path = "THIRD-PARTY.md"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Facet contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later AND LGPL-3.0-only"
