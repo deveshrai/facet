@@ -1,6 +1,6 @@
 # Facet
 
-![Facet: a QML editor for Mac and Android, with a live preview](docs/banner.jpg)
+![Facet: a QML editor for Mac, Android and Googlebook OS, with a live preview](docs/banner.jpg)
 
 **In the making.** [Download](https://github.com/deveshrai/facet/releases) it for the Mac or Android. On Android
 you can also make it yourself with Quarry: *File › Open from Git Link…*
@@ -52,6 +52,9 @@ time: open *System Settings › Privacy & Security*, scroll down and choose *Ope
 **Android** (arm64): Open the APK on the device and allow your browser or file manager to install it. If you have
 built Facet with Quarry on the same device, uninstall that one first: it is signed with another key. To open folders
 such as Documents, Facet asks for *All files access*.
+
+**Googlebook OS** is built on Android, so the same APK is meant for Googlebooks with an arm64 processor, such as the
+Snapdragon in Dell's and HP's. That hasn't been tried yet. There is no version for the ones with Intel processors.
 
 ## Building
 
