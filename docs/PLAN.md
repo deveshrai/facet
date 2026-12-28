@@ -75,7 +75,7 @@ Measured on 27 December 2026, on a Mac with an M3.
 | | Step | Done when |
 |---|---|---|
 | 1 ✅ | **Prove it.** The smallest editor and viewer, on the Mac. Android follows once the Mac is good. | A color changed in the text shows in the preview in under a second, and the page you were on stays |
-| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search, completion, starter pages, a toolbox. To do: replace. | An hour of real work without missing another editor |
+| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search and replace, completion, starter pages, a toolbox, menus, drafts, export as a Qt project. | An hour of real work without missing another editor |
 | 3 | **Preview sizes.** Done: phone, tablet, window; light and dark. To do: turning, text size, right to left. | The Qt Quick samples can be checked at every size without building them |
 | 4 | **Running apps.** Connect to a debug build here or on another device. | Editing on the Mac changes a sample running on the tablet |
 | 5 | **Tap to find the code.** | A tap opens the right line in the samples |

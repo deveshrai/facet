@@ -302,6 +302,11 @@ File *Workspace::openFile(const QString &path, const Draft *draft)
     };
     connect(f, &File::modifiedChanged, this, &Workspace::modifiedChanged);
     connect(f, &File::modifiedChanged, this, keep);
+    // A change in several places, or taking one back, can leave lines drawn where they were before.
+    connect(f->text(), &QTextDocument::blockCountChanged, this, [this, f] {
+        if (f == m_current && m_editor)
+            QMetaObject::invokeMethod(m_editor->parent(), "updateWholeDocument", Qt::QueuedConnection);
+    });
     connect(f, &File::edited, this, keep);
     if (draft)
         keep();
@@ -577,21 +582,24 @@ QVariantList Workspace::pages() const
     return r;
 }
 
-QString Workspace::freeName(const QString &like) const
+QString Workspace::freeName(const QString &like, const QString &into) const
 {
-    const QDir dir(m_folder);
+    const QDir dir(into.isEmpty() ? m_folder : m_folder + '/' + into);
     QString n = like;
     for (int i = 2; dir.exists(n + ".qml"); ++i)
         n = like + QString::number(i);
     return n;
 }
 
-QString Workspace::newFile(const QString &name, int page)
+QString Workspace::newFile(const QString &name, int page, const QString &into)
 {
     static const QRegularExpression good("^[A-Z][A-Za-z0-9_]*$");
     if (!good.match(name).hasMatch())
         return tr("A name begins with a capital letter and has only letters, digits and _");
-    const QString path = m_folder + '/' + name + ".qml";
+    const QString folder = into.isEmpty() ? m_folder : m_folder + '/' + into;
+    const QString path = folder + '/' + name + ".qml";
+    if (!QDir().mkpath(folder))
+        return tr("Can't make the folder %1").arg(into);
     if (QFile::exists(path))
         return tr("There is a %1 already").arg(name + ".qml");
     QFile from(QStringLiteral(":/qt/qml/Facet/pages/%1.qml").arg(starters[qBound(0, page, int(std::size(starters)) - 1)].file)), to(path);
@@ -606,15 +614,4 @@ QString Workspace::newFile(const QString &name, int page)
     list();
     openFile(path);
     return {};
-}
-
-int Workspace::find(const QString &what, int from, bool back) const
-{
-    if (what.isEmpty() || !m_current)
-        return -1;
-    const QTextDocument::FindFlags flags = back ? QTextDocument::FindBackward : QTextDocument::FindFlags();
-    QTextCursor c = m_current->text()->find(what, from, flags);
-    if (c.isNull()) // around the end
-        c = m_current->text()->find(what, back ? m_current->text()->characterCount() - 1 : 0, flags);
-    return c.isNull() ? -1 : c.selectionStart();
 }

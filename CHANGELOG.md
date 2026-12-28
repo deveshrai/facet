@@ -1,5 +1,27 @@
 # Facet's changes
 
+## 0.4.0
+
+**Export as a Qt project**
+- *File › Export as Qt Project…* makes a project of your pages that Qt Creator and Quarry can build and install: `CMakeLists.txt`,
+  `main.cpp`, and the QML files with the pictures, sounds and fonts they use. A page that isn't a window gets one around it.
+
+**A menu wherever you right-click, or press and hold**
+- **In the text:** cut, copy, paste, delete, select all, undo and redo, and what was missing: *Select More*, *Duplicate*, *Delete Lines*, *Move Up* and
+  *Move Down*, *Indent* and *Outdent*, *Tidy Up*, *Rename*, *Put into* a Column or another type, *Go to* where a name comes from, *Go to Line*,
+  *Change Color* and *Help* on the type. The new *Code* menu has them, too.
+- **On files and folders:** new files and folders, rename, duplicate, delete, copy the path. If you rename a component, Facet can also change it in the files that use it.
+- **On tabs, components and messages** as well.
+- Every line in these menus and in **☰** has an icon.
+
+**Finding**
+- *Replace*, one or all. The search shows which match it's at, and can look for whole words, or for capitals as written.
+- *Find in All Files*.
+
+**Also new**
+- *Save As…*
+- After *Undo*, lines could be drawn on top of each other if the change was in several places.
+
 ## 0.3.2
 
 **What you haven't saved is kept**

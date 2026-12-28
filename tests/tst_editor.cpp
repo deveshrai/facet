@@ -87,6 +87,7 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+        qputenv("FACET_NO_TRASH", "1");
         QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/FacetTest"_L1).removeRecursively();
         QCoreApplication::setApplicationName("FacetTest");
         QCoreApplication::setOrganizationName("FacetTest");
@@ -223,10 +224,47 @@ private slots:
 
     void finding()
     {
-        const int first = work->find("parent"_L1, 0, false);
-        QCOMPARE(first, shown().indexOf("parent"_L1));
-        QCOMPARE(work->find("PARENT"_L1, first + 6, false), first); // around the end; any case
-        QCOMPARE(work->find("nowhere"_L1, 0, false), -1);
+        const auto field = [this](const char *name) { return window->findChild<QQuickItem *>(QLatin1StringView(name)); };
+        const auto said = [&] { return field("found")->property("text").toString(); };
+        const auto selected = [this] { return text->property("selectionStart").toInt(); };
+        const int first = int(shown().indexOf("parent"_L1));
+        QCOMPARE(work->matches("PARENT"_L1, false, false).value(0).toInt(), first);
+        QVERIFY(work->matches("PARENT"_L1, true, false).isEmpty());
+        QVERIFY(work->matches("paren"_L1, false, true).isEmpty());
+        QMetaObject::invokeMethod(window->findChild<QObject *>("finder"_L1), "show", Q_ARG(QVariant, true));
+        text->setProperty("cursorPosition", 0);
+        field("findWhat")->setProperty("text", u"e"_s);
+        const QVariantList all = work->matches(u"e"_s, false, false);
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, false));
+        QCOMPARE(selected(), all[0].toInt());
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, false));
+        QCOMPARE(selected(), all[1].toInt());
+        QCOMPARE(said(), "2 of %1"_L1.arg(QString::number(all.size())));
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, true));
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, true)); // around the beginning
+        QCOMPARE(selected(), all.last().toInt());
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, false)); // and the end
+        QCOMPARE(selected(), all[0].toInt());
+
+        // Replacing: one, then the rest, and Undo
+        const QString before = shown();
+        field("findWhat")->setProperty("text", u"anchors"_s);
+        field("replaceWith")->setProperty("text", u"$1\\n"_s); // as it is
+        text->setProperty("cursorPosition", 0);
+        QMetaObject::invokeMethod(window, "replaceOne"); // only finds it
+        QCOMPARE(shown(), before);
+        QMetaObject::invokeMethod(window, "replaceOne");
+        QCOMPARE(shown(), QString(before).replace(before.indexOf("anchors"_L1), 7, u"$1\\n"_s));
+        QMetaObject::invokeMethod(text, "undo");
+        QCOMPARE(shown(), before);
+        QMetaObject::invokeMethod(window, "replaceAll");
+        QCOMPARE(shown(), QString(before).replace("anchors"_L1, "$1\\n"_L1));
+        QMetaObject::invokeMethod(text, "undo");
+        QCOMPARE(shown(), before);
+        field("findWhat")->setProperty("text", u"nowhere"_s);
+        QMetaObject::invokeMethod(window, "findNext", Q_ARG(QVariant, false));
+        QCOMPARE(said(), "Not found"_L1);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("finder"_L1), "hide");
     }
 
     void saving()
@@ -676,6 +714,21 @@ private slots:
         for (const QString &name : std::as_const(seen))
             all << paths[name].toStringList().join('|'_L1);
         QCOMPARE(QSet<QString>(all.cbegin(), all.cend()).size(), all.size()); // each its own
+        // Every line of every menu has one, too
+        const QVariantMap menu = icons->property("menu").value<QJSValue>().toVariant().toMap();
+        QSet<QString> used;
+        int lines = 0;
+        for (QObject *o : window->findChildren<QObject *>()) {
+            if (!o->inherits("QQuickMenuItem") || !o->property("tint").isValid())
+                continue;
+            ++lines;
+            const QStringList p = o->property("paths").value<QJSValue>().toVariant().toStringList();
+            QVERIFY2(p.size() == 2 && !p.join(QString()).isEmpty(), qPrintable("No picture for "_L1 + o->property("text").toString()));
+            used << p.join('|'_L1);
+        }
+        QVERIFY(lines > 60);
+        for (auto i = menu.cbegin(); i != menu.cend(); ++i)
+            QVERIFY2(!i.value().toStringList().join(QString()).contains("NaN"_L1), qPrintable(i.key()));
         for (auto i = paths.cbegin(); i != paths.cend(); ++i)
             QVERIFY2(seen.contains(i.key()) || i.key() == "Item"_L1 || i.key().startsWith('.'_L1) || i.key().startsWith("folder"_L1), qPrintable(i.key()));
     }
@@ -716,6 +769,195 @@ private slots:
         QTRY_VERIFY(row(u"Knob.qml"_s));
         click(u"Knob.qml"_s);
         QTRY_COMPARE(work->current()->path(), path("pages/parts/Knob.qml"_L1));
+    }
+
+    // A button, a line of a menu, or anything else with that text, the last one of those that show.
+    QQuickItem *with(const QString &t) const
+    {
+        QQuickItem *found = nullptr;
+        QList<QQuickItem *> all{window->contentItem()->parentItem() ? window->contentItem()->parentItem() : window->contentItem()};
+        all << window->contentItem();
+        for (qsizetype i = 0; i < all.size(); ++i) {
+            if (all[i]->isVisible() && all[i]->height() > 0 && all[i]->inherits("QQuickAbstractButton") && all[i]->property("text").toString() == t)
+                found = all[i];
+            all += all[i]->childItems();
+        }
+        return found;
+    }
+    void click(QQuickItem *i, Qt::MouseButton b = Qt::LeftButton)
+    {
+        QVERIFY(i);
+        QTest::mouseClick(window, b, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+        QTest::qWait(250);
+    }
+    void clickInText(const QString &word, Qt::MouseButton b)
+    {
+        QRectF r;
+        QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, int(shown().indexOf(word)) + 1));
+        QTest::mouseClick(window, b, {}, text->mapToScene(r.center()).toPoint());
+        QTest::qWait(250);
+    }
+
+    void menus()
+    {
+        write("Menus.qml"_L1, "import QtQuick\n\nRectangle {\n    id: page\n    property int total: 0\n    width: 300; height: 300\n    color: \"#204060\"\n    Card { note: \"x\" }\n"
+                              "    Text { text: page.total }\n}\n");
+        write("Card.qml"_L1, "import QtQuick\n\nItem {\n    property string note\n}\n");
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("Menus.qml"_L1))));
+        QTRY_COMPARE(work->current()->name(), "Menus.qml"_L1);
+        QTest::qWait(300);
+        const QString before = shown();
+        QObject *menu = window->findChild<QObject *>("editMenu"_L1);
+        QVERIFY(menu);
+
+        clickInText(u"total }"_s, Qt::RightButton);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        picture("k-1-menu"_L1);
+        QVERIFY(with(u"Go to “total”"_s) && with(u"Rename “total”…"_s) && with(u"Put Text into"_s) && with(u"Help on Text"_s));
+        QVERIFY(!with(u"Change Color…"_s));
+        QVERIFY(!with(u"Copy"_s)->isEnabled());
+        picture("k-1-menu"_L1);
+        click(with(u"Go to “total”"_s));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(text->property("cursorPosition").toInt(), shown().indexOf("total: 0"_L1));
+
+        // What is selected stays, if the click is in it
+        const int from = int(shown().indexOf("Card"_L1));
+        QMetaObject::invokeMethod(text, "select", Q_ARG(int, from), Q_ARG(int, from + 4));
+        clickInText(u"Card"_s, Qt::RightButton);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(text->property("selectedText").toString(), "Card"_L1);
+        QVERIFY(with(u"Copy"_s)->isEnabled());
+        click(with(u"Go to “Card”"_s));
+        QTRY_COMPARE(work->current()->name(), "Card.qml"_L1);
+        work->openName("Menus.qml"_L1);
+
+        clickInText(u"204060"_s, Qt::RightButton);
+        QTRY_VERIFY(with(u"Change Color…"_s));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(work->at(int(shown().indexOf("204060"_L1)))["color"_L1].value<QColor>(), QColor("#204060"_L1));
+
+        // Into another object, from the submenu
+        clickInText(u"Text {"_s, Qt::RightButton);
+        QTRY_VERIFY(with(u"Put Text into"_s));
+        click(with(u"Put Text into"_s));
+        QTRY_VERIFY(with(u"ColumnLayout"_s));
+        QTest::qWait(300);
+        picture("k-2-submenu"_L1);
+        click(with(u"ColumnLayout"_s));
+        QTRY_VERIFY(shown().contains("import QtQuick.Layouts\n"_L1) && shown().contains("    ColumnLayout {\n        Text { text: page.total }\n    }\n"_L1));
+        QMetaObject::invokeMethod(text, "undo");
+        QCOMPARE(shown(), before);
+        // and is drawn like that: the same as after opening it again
+        QTest::qWait(300);
+        text->setProperty("cursorPosition", 0);
+        const auto drawn = [this] { QTest::qWait(200); return window->grabWindow().copy(QRect(260, 90, 400, 250)); };
+        text->setProperty("cursorVisible", false);
+        const QImage undone = drawn();
+        work->openName("Card.qml"_L1);
+        work->openName("Menus.qml"_L1);
+        text->setProperty("cursorPosition", 0);
+        text->setProperty("cursorVisible", false);
+        QCOMPARE(undone, drawn());
+
+        // Renaming asks for the name
+        clickInText(u"total }"_s, Qt::RightButton);
+        QTRY_VERIFY(with(u"Rename “total”…"_s));
+        click(with(u"Rename “total”…"_s));
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = window->findChild<QQuickItem *>("askField"_L1)) && field->isVisible());
+        QTRY_VERIFY(field->hasActiveFocus());
+        picture("k-3-rename"_L1);
+        field->setProperty("text", u"page"_s);
+        click(with(u"Rename"_s));
+        QVERIFY(field->isVisible()); // there's a page already
+        field->setProperty("text", u"sum"_s);
+        click(with(u"Rename"_s));
+        QTRY_VERIFY(!field->isVisible());
+        QCOMPARE(shown(), QString(before).replace("total"_L1, "sum"_L1));
+        QMetaObject::invokeMethod(text, "undo");
+
+        // By the keys
+        cursorTo("width: 300"_L1);
+        QMetaObject::invokeMethod(window, "askForLine");
+        QTRY_VERIFY(field->isVisible());
+        field->setProperty("text", u"99"_s);
+        click(with(u"Go"_s));
+        QVERIFY(field->isVisible());
+        field->setProperty("text", u"3"_s);
+        click(with(u"Go"_s));
+        QTRY_COMPARE(text->property("cursorPosition").toInt(), shown().indexOf("Rectangle"_L1));
+
+        // Files
+        click(with(u"Files"_s));
+        click(with(u"Card.qml"_s), Qt::RightButton);
+        QTRY_VERIFY(with(u"Duplicate…"_s));
+        picture("k-4-file"_L1);
+        click(with(u"Duplicate…"_s));
+        QTRY_VERIFY(field->isVisible());
+        QCOMPARE(field->property("text").toString(), "Card2.qml"_L1);
+        click(with(u"Duplicate"_s));
+        QTRY_VERIFY(work->names().contains("Card2.qml"_L1));
+        QCOMPARE(work->current()->name(), "Card2.qml"_L1);
+        QVERIFY(work->removeFile("Card2.qml"_L1).isEmpty());
+
+        QMetaObject::invokeMethod(window->findChild<QObject *>("searchAll"_L1), "show", Q_ARG(QVariant, u"note"_s));
+        QTest::qWait(300);
+        picture("k-5-search"_L1);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("searchAll"_L1), "pick", Q_ARG(QVariant, 0));
+        QTRY_COMPARE(work->current()->name(), "Card.qml"_L1);
+        work->openName("Menus.qml"_L1);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("finder"_L1), "show", Q_ARG(QVariant, true));
+        picture("k-6-replace"_L1);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("finder"_L1), "hide");
+    }
+
+    void returnInALongFile()
+    {
+        QByteArray t = "import QtQuick\n\nItem {\n";
+        for (int i = 0; i < 1500; ++i)
+            t += "    Text {\n        text: \"a line of some length, " + QByteArray::number(i) + "\"\n    }\n";
+        write("Long.qml"_L1, t + "}\n");
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("Long.qml"_L1))));
+        QTRY_COMPARE(work->current()->name(), "Long.qml"_L1);
+        cursorTo("length, 700\""_L1);
+        window->grabWindow();
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < 10; ++i) {
+            QTest::keyClick(window, Qt::Key_Return);
+            QCoreApplication::processEvents();
+            window->grabWindow();
+        }
+        qInfo("Return in 4,500 lines: %lld ms, with the drawing", clock.elapsed() / 10);
+        QVERIFY(clock.elapsed() < 8000);
+        for (int i = 0; i < 10; ++i)
+            QMetaObject::invokeMethod(text, "undo");
+        work->close(work->current());
+    }
+
+    void exporting()
+    {
+        QTemporaryDir to;
+        QObject *dialog = window->findChild<QObject *>("exportDialog"_L1);
+        QVERIFY(dialog);
+        QMetaObject::invokeMethod(dialog, "show");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        dialog->setProperty("where", to.path());
+        window->findChild<QQuickItem *>("exportName"_L1)->setProperty("text", u"My first app"_s);
+        QTest::qWait(300);
+        picture("k-7-export"_L1);
+        click(with(u"Export"_s));
+        QVERIFY2(dialog->property("wrong").toString().isEmpty(), qPrintable(dialog->property("wrong").toString()));
+        QTRY_COMPARE(dialog->property("done").toString(), to.path() + "/MyFirstApp"_L1);
+        picture("k-8-exported"_L1);
+        for (const auto &f : {"CMakeLists.txt"_L1, "main.cpp"_L1, "README.md"_L1, ".gitignore"_L1, "qml/Card.qml"_L1})
+            QVERIFY2(QFile::exists(to.path() + "/MyFirstApp/"_L1 + f), f.data());
+        click(with(u"Open in Facet"_s));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(work->folder().endsWith("/MyFirstApp/qml"_L1));
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
     }
 
     void messages()
@@ -785,7 +1027,7 @@ private slots:
 
     void newFile()
     {
-        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show");
+        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()));
         QTest::qWait(300);
         picture("n-1-new"_L1);
         put("Shop"_L1);

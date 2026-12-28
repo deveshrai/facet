@@ -81,6 +81,29 @@ bool File::load()
     return true;
 }
 
+bool File::saveCopy(const QString &path) const
+{
+    QSaveFile f(path);
+    const QByteArray b = bytes();
+    if (f.open(QIODevice::WriteOnly) && f.write(b) == b.size() && f.commit())
+        return true;
+    m_error = f.errorString();
+    return false;
+}
+
+void File::setPath(const QString &path)
+{
+    m_path = path;
+    emit pathChanged();
+}
+
+void File::saved()
+{
+    m_disk = bytes();
+    m_warned = false;
+    m_text.setModified(false);
+}
+
 bool File::save()
 {
     QByteArray now;
@@ -90,15 +113,9 @@ bool File::save()
         m_error = tr("another program has changed it. Save again to replace that");
         return false;
     }
-    QSaveFile f(m_path);
-    const QByteArray b = bytes();
-    if (!f.open(QIODevice::WriteOnly) || f.write(b) != b.size() || !f.commit()) {
-        m_error = f.errorString();
+    if (!saveCopy(m_path))
         return false;
-    }
-    m_disk = b;
-    m_warned = false;
-    m_text.setModified(false);
+    saved();
     return true;
 }
 

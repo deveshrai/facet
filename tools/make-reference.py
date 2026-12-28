@@ -233,6 +233,7 @@ if readme.exists():
     a, b = '<!-- index -->\n', '<!-- end of index -->'
     readme.write_text(t[:t.index(a) + len(a)] + '| Page | Types |\n|---|---|\n' + '\n'.join(index) + '\n' + t[t.index(b):])
 manual = root / 'docs/MANUAL.md'
+helps = {n: f"{about[n]['page']}.md#{n.lower()}" for n in about}
 if manual.exists():
     t, lines, alias = manual.read_text(), [], {'Circle': 'Rectangle', 'Highlighted button': 'Button', 'Flat button': 'Button', 'Radio buttons': 'RadioButton', 'Password': 'TextField',
         'Number field': 'IntValidator', 'Calendar': 'MonthGrid', 'ListView with data': 'ListView', 'List with sections': 'ListView', 'Swipe to delete': 'SwipeDelegate', 'TabBar with pages': 'TabBar',
@@ -245,9 +246,12 @@ if manual.exists():
             n, _, a = [x.strip() for x in line[3:].split(' | ')] if line.count(' | ') == 2 else [x.strip() for x in line[3:].split('|')]
             to = alias.get(n, n)
             to = to if to is None or '#' in to else f"{about[to]['page']}.md#{to.lower()}" if to in about else None
+            if to: helps[n] = to
             lines.append(f'| {f"[{n}](reference/{to})" if to else n} | {a} |')
     a, b = '<!-- components -->\n', '<!-- end of components -->'
     manual.write_text(t[:t.index(a) + len(a)] + '\n'.join(lines[1:]) + '\n\n' + t[t.index(b):])
+# Where Facet's menus find help
+(root / 'src/editor/help.txt').write_text(''.join(f'{n}|{helps[n]}\n' for n in sorted(helps)))
 if '--rest' in sys.argv: print('\n'.join(rest))
 missing = sorted({n for m in ORDER for n in M[m]['t'] if n[0].isupper()} - set(about))
 print('\n'.join(wrong)); print(len(about), 'types; not in about.txt:', ' '.join(missing))

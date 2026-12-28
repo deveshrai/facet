@@ -11,6 +11,7 @@ Rectangle {
     required property bool touch
     signal picked(int row)
     signal closed()
+    signal menu(Item item, int row, bool inFile)
 
     color: Theme.side
 
@@ -55,6 +56,8 @@ Rectangle {
                 topPadding: box.touch ? 11 : 4
                 bottomPadding: topPadding
                 onClicked: if (inFile) box.picked(index)
+                onPressAndHold: box.menu(row, index, inFile)
+                TapHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedButtons: Qt.RightButton; onTapped: box.menu(row, row.index, row.inFile) }
                 HoverHandler { enabled: row.inFile; cursorShape: Qt.PointingHandCursor }
                 background: Rectangle { color: row.inFile && (row.hovered || row.down) ? Theme.chosen : "transparent" }
                 contentItem: RowLayout {

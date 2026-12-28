@@ -13,4 +13,6 @@ QtObject {
     readonly property color accent: "#4fb8d8"
     readonly property color note: dark ? "#40351b" : "#ffecc4" // it runs, but something went wrong
     readonly property color wrong: dark ? "#4a2226" : "#ffd9d6"
+    readonly property color bad: dark ? "#ff8a80" : "#b3261e" // texts about what is wrong
+    readonly property color warn: dark ? "#ffcc80" : "#8a5300"
 }

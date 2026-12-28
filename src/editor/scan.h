@@ -43,6 +43,7 @@ public:
 
     QStringView word(int token) const { return QStringView(text).sliced(tokens[token].from, tokens[token].to - tokens[token].from); }
     int blockAt(int position) const; // the innermost one
+    int in(int token) const { return m_in[token]; } // the block it's in; a bracket is in the one around it
     int objectOf(int block) const; // the object it's in, or itself; -1 if in none
     int root() const; // the first object, or -1
     bool quiet(int position) const; // in a comment

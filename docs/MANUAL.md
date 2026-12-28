@@ -1,7 +1,7 @@
 # Facet's manual
 
 Facet is an editor for QML with a live preview: you change the text, and the interface changes with it. This manual is about all of
-it, for Facet 0.3 on the Mac and on Android.
+it, for Facet 0.4 on the Mac and on Android.
 
 **Other places to look:** the [tutorials](tutorials/README.md) make seven things from an empty page to the end. The
 [API reference](reference/README.md) lists what there is to write in QML.
@@ -13,7 +13,7 @@ it, for Facet 0.3 on the Mac and on Android.
 [QML in ten minutes](#qml-in-ten-minutes)
 
 **Working**
-[Files and folders](#files-and-folders) · [New pages](#new-pages) · [Writing](#writing) · [Suggestions](#suggestions) · [Components](#components) ·
+[Files and folders](#files-and-folders) · [New pages](#new-pages) · [Writing](#writing) · [The menu in the text](#the-menu-in-the-text) · [Suggestions](#suggestions) · [Components](#components) ·
 [Finding](#finding)
 
 **The preview**
@@ -21,7 +21,7 @@ it, for Facet 0.3 on the Mac and on Android.
 [Messages from your page](#messages-from-your-page) · [Crashes and hangs](#crashes-and-hangs) · [What it can't show](#what-it-cant-show)
 
 **Getting on**
-[Organizing a project](#organizing-a-project) · [Recipes](#recipes) · [Together with Quarry and Qt Creator](#together-with-quarry-and-qt-creator)
+[Organizing a project](#organizing-a-project) · [Recipes](#recipes) · [Exporting a Qt project](#exporting-a-qt-project) · [Together with Quarry and Qt Creator](#together-with-quarry-and-qt-creator)
 
 **To look things up**
 [On Android](#on-android) · [Keys](#keys) · [All components](#all-components) · [When something doesn't work](#when-something-doesnt-work) ·
@@ -249,7 +249,7 @@ folders, and those whose names begin with `build`, end in `.app`, or are `node_m
 **Pictures, sounds and other files** aren't listed, but your page can use them. Put them into the folder and write their names:
 `source: "photo.jpg"` is a file beside the QML file, `"pictures/photo.jpg"` one in a folder beside it.
 
-**Saving.** *Save* writes the file in front of you, *Save All* all that have changes. The preview doesn't need it: it shows what's in the
+**Saving.** *Save* writes the file in front of you, *Save All* all that have changes. *Save As…* writes it under another name and goes on with that one. The preview doesn't need it: it shows what's in the
 editor. If you close a file or Facet with changes, it asks first.
 
 **Drafts.** Until you save, Facet keeps your changes in a private folder of its own as well. If it's ended before you save, by Android while it's in
@@ -263,7 +263,18 @@ A draft goes when you save the file, or close it without saving.
 - If you have, yours stays. When you save, Facet says that another program has changed it. Save again to replace the other version.
 - If the file was deleted, its text stays open in Facet as not saved. Saving makes the file again.
 
-**Renaming, moving and deleting** is done in your file manager. The list follows by itself.
+**A menu for files and folders.** Right-click one in the list, or press and hold it on a touch screen. **⋯** beside the folder's name has the menu of the folder itself.
+
+| | |
+|---|---|
+| **New File Here…**, **New Folder Here…** | begin something in that folder. A new folder is made together with its first file |
+| **Rename…** | If other files use the component, Facet offers to change the name there, too. Those files open with the change in them, for you to look at and save |
+| **Duplicate…** | makes a copy beside it, with your changes if there are any that aren't saved |
+| **Move to Trash…** | asks first. On Android there is no trash: it says *Delete…*, and what's deleted is gone |
+| **Open This Folder Alone** | shows only what's in it |
+| **Copy Path**, **Show in Finder** | for other programs |
+
+The tabs have a menu like it, with *Close Others*, which leaves open what isn't saved. You can do all of this in your file manager as well. The list follows by itself.
 
 **The kind of text.** Facet reads and writes UTF-8 and refuses other files, rather than spoiling them. It keeps line ends as they are, those of
 Windows too.
@@ -313,7 +324,31 @@ They're made to be changed. All of them fit phones and tablets, and most follow 
 Colors mark types, properties, texts, numbers and comments. Long lines aren't wrapped; scroll sideways.
 
 Facet doesn't write closing brackets by itself, except when you take a type from the suggestions. When you type a `}` on a new line, move it out with
-Shift+Tab.
+Shift+Tab, or let *Tidy Up* do it for the whole file.
+
+## The menu in the text
+
+Right-click in the text, or press and hold a word on a touch screen. The word is selected then, unless you press on something that's selected already.
+
+![The menu in the text, and the window for the export](pictures/menu.png)
+
+On a touch screen *Cut*, *Copy*, *Paste* and *All* are in a row at the top. A tap beside the menu closes it, and what is selected stays, so you can drag
+Android's handles and press again. What a menu can't do at that place is gray or left out.
+
+| | |
+|---|---|
+| **Go to "…"** | jumps to where the name comes from: an `id`, a property, a function, a signal, or the file of a component. On `onCountChanged` it's the property `count` |
+| **Change Color…** | on a color in quotation marks: choose another one, also a see-through one |
+| **Select More** | selects the word, then the value, the line, the object, the object around it, and so on, each time you choose it |
+| **Lines** | *Duplicate*, *Delete Lines*, *Move Up*, *Move Down*, *Indent*, *Outdent*: for the line of the cursor, or all that are selected |
+| **Put … into** | writes another object around this one: an Item, a Rectangle, a Column, a Row, a ColumnLayout, a RowLayout, a Pane or a ScrollView, with the import it needs |
+| **Comment** | puts `//` before the lines, or takes it away |
+| **Tidy Up** | sets the lines as far in as their brackets say, four spaces for each, and removes spaces at the ends. All of the file, or only what's selected. It changes nothing but spaces |
+| **Rename "…"…** | changes a name everywhere in this file, but not in texts and comments. It takes all words that are the same, so a `width` of one object can't be told from that of another |
+| **Find "…" in All Files** | shows every line that has it |
+| **Help on …** | opens the [API reference](reference/README.md) at the type that's there |
+
+Each of these is one step for *Undo*. *Rename* is for names in one file; to rename a component, rename its file.
 
 ## Suggestions
 
@@ -326,7 +361,7 @@ While you type, a list opens below the cursor with what could be meant there.
 | take the marked one | Return or Tab, or tap it |
 | go to another | the arrow keys, Page Up and Page Down |
 | close the list | Escape, or simply go on typing |
-| open it yourself | Ctrl+Space, on a Mac Control+Space. Also in the *Edit* menu |
+| open it yourself | Ctrl+Space, on a Mac Control+Space. Also in the *Code* menu |
 
 On an empty line, *Suggestions* shows everything that could be written there. It's a good way to find out what an object can do.
 
@@ -365,7 +400,7 @@ The toolbox has 100 components in 13 groups, each with a picture. A click writes
 ![The toolbox, and a slider that was just inserted](pictures/toolbox.png)
 
 1. Put the cursor where it should go.
-2. Open *Components* beside the files, or press **+** when the window is narrow, or choose *Edit › Insert Component…*
+2. Open *Components* beside the files, or press **+** when the window is narrow, or choose *Code › Insert Component…*
 3. Press one. The search field looks in the names, the descriptions and the groups. Return takes the first one found.
 
 **Where it goes.** It becomes part of the object the cursor is in, on lines of its own, as far in as it belongs. If the cursor is where nothing can stand, inside a
@@ -390,9 +425,14 @@ after the end.
 - **Return** goes to the next one, **Shift+Return** to the one before.
 - *Find Next* and *Find Previous* work with the field closed, too.
 - If a word is selected, *Find…* begins with it.
+- Beside the field it says which one it's at, such as *2 of 7*. **‹** and **›** go through them.
+- **Aa** looks for capitals as you write them, **|ab|** for whole words only.
 - **Escape** or *Done* closes it.
 
-Finding in all files at once and replacing aren't there yet.
+**Replacing.** *Edit › Replace…* adds a second field. *Replace* changes the one that's selected and goes to the next; if none is selected yet, it only goes there. *Replace All*
+changes all of them in this file. One *Undo* takes that back.
+
+**In all files.** *Edit › Find in All Files…* lists every line in the folder that has the text, as it is in the editor, saved or not. Click one to go there.
 
 ---
 
@@ -1001,6 +1041,41 @@ Rectangle {
 
 All previews share one place for their settings, so give each app a `category` of its own.
 
+## Exporting a Qt project
+
+*File › Export as Qt Project…* makes a project of your pages that can be built into an app: for Android, Mac, Windows, Linux or an iPhone, by
+[Quarry](https://github.com/deveshrai/quarry) or Qt Creator. It needs Qt 6.8 or newer.
+
+| | |
+|---|---|
+| **Name** | what the app is called. The project's folder gets the same name without spaces and signs |
+| **Begins with** | the page that the app shows first |
+| **App ID** | names the app among all others, such as `org.example.recipes`. If you have a site of your own, use its name the other way round. Android takes an app with another ID for another app, so keep it. Facet remembers the first words for the next time |
+| **Goes into** | where the project's folder is made. Facet never writes into one that has something in it |
+| **Everything in the folder** | takes all QML and JavaScript files, and all pictures, sounds, fonts and data. Without it, only what the page leads to: components it uses, files named in quotation marks, and what those use |
+
+Changes you haven't saved go in as you see them. If something may not work in the app, the window says what, for example an import that Facet doesn't know, or a picture from outside of the folder.
+
+**What it makes:**
+
+    MyApp/
+    ├── CMakeLists.txt     what belongs to the app
+    ├── main.cpp           starts it
+    ├── README.md
+    ├── .gitignore
+    └── qml/               your files, in the folders they were in
+
+- **A page that isn't a window** gets one around it, `AppWindow.qml`. It begins at the size the page gives itself, and on a phone it fills the screen, below the system's bars.
+- **Singletons** are declared. **Two components with the same name** in different folders work, too.
+- **It's yours.** There's no condition on what Facet writes there; put it under any license.
+
+**To build it,** open `CMakeLists.txt` in Quarry or Qt Creator and press the green arrow. On Android, export into a folder that Quarry can open, such as `Documents`.
+
+**To go on designing,** press *Open in Facet* when it's done, or open the project's folder `qml`. The project has copies: what you change in the old folder doesn't reach it. When you
+add a file, add it to `QML_FILES` in `CMakeLists.txt` as well; Facet doesn't do that.
+
+**What's left for you:** the app's icon, permissions such as the camera, and C++, if you need any. [Tutorial 7](tutorials/7-into-an-app.md) explains the parts of such a project.
+
 ## Together with Quarry and Qt Creator
 
 Facet for the interface, a Qt IDE for the rest: C++, icons, permissions, building and installing.
@@ -1010,7 +1085,9 @@ Facet for the interface, a Qt IDE for the rest: C++, icons, permissions, buildin
 **On Android** the same goes for [Quarry](https://github.com/deveshrai/quarry). The project has to be in a shared folder, such as one in `Documents`, because Android keeps apps out of each other's own
 storage.
 
-**When a page moves from Facet to an app:**
+**When you begin with the pages,** [export them](#exporting-a-qt-project), and Facet makes the project.
+
+**When a page moves from Facet to an app that's there already:**
 
 1. Copy the QML files into the project.
 2. Add each of them to `QML_FILES` in `CMakeLists.txt`. Forgotten ones are *not a type* in the app.
@@ -1039,7 +1116,7 @@ both are beside the text.
 [tutorial 4](tutorials/4-recipe-book.md#7-the-back-button), it gets it first.
 
 **On-screen keyboards.** The list of suggestions stays above the keyboard and has larger rows. Tap one to take it. Corrections and capital letters at the beginning of a line are switched off, as far as the
-keyboard listens to that. The keyboard opens when you tap the text, not when Facet starts or opens a file. While it's open, the
+keyboard listens to that. The keyboard opens when you tap the text, not when Facet starts, opens a file or closes a menu. While it's open, the
 [messages](#messages-from-your-page) take less room. If there's too little, they hide; *Messages* in the status line closes the keyboard and shows them.
 
 **With a real keyboard** all [keys](#keys) work, with Ctrl.
@@ -1057,12 +1134,25 @@ files from there. Copy them to the device first.
 | Open… | Command+O | Ctrl+O |
 | Open Folder… | Shift+Command+O | Ctrl+Shift+O |
 | Save | Command+S | Ctrl+S |
+| Save As… | Shift+Command+S | Ctrl+Shift+S |
 | Save All | Option+Command+S | Ctrl+Alt+S |
 | Close File | Command+W | Ctrl+F4 |
 | Undo | Command+Z | Ctrl+Z |
 | Redo | Shift+Command+Z | Ctrl+Y or Ctrl+Shift+Z |
 | Find… | Command+F | Ctrl+F |
 | Find Next, Find Previous | Command+G, Shift+Command+G | F3, Shift+F3 |
+| Replace… | Option+Command+F | Ctrl+H |
+| Find in All Files… | Shift+Command+F | Ctrl+Shift+F |
+| Go to Line… | Command+L | Ctrl+L |
+| Go to Definition | F12 | F12 |
+| Rename… | F2 | F2 |
+| Tidy Up | Option+Command+L | Ctrl+Alt+L |
+| Select More | Shift+Command+E | Ctrl+Shift+E |
+| Duplicate | Command+D | Ctrl+D |
+| Delete Lines | Shift+Command+K | Ctrl+Shift+K |
+| Move Up, Move Down | Option+↑, Option+↓ | Alt+↑, Alt+↓ |
+| Indent, Outdent | Command+], Command+[ | Ctrl+], Ctrl+[ |
+| Help on This | Shift+F1 | Shift+F1 |
 | Suggestions | Control+Space | Ctrl+Space |
 | Insert Component… | Shift+Command+I | Ctrl+Shift+I |
 | Comment | Command+/ | Ctrl+/ |
@@ -1075,7 +1165,7 @@ files from there. Copy them to the device first.
 
 In the text, everything works that usually does: copy, cut, paste, select all, and moving by words and lines with the arrow keys.
 
-If Control+Space changes the input language on your Mac, the system has taken it. Switch that off in *System Settings › Keyboard › Keyboard Shortcuts › Input Sources*, or use the *Edit* menu.
+If Control+Space changes the input language on your Mac, the system has taken it. Switch that off in *System Settings › Keyboard › Keyboard Shortcuts › Input Sources*, or use the *Code* menu.
 
 ## All components
 
@@ -1298,8 +1388,7 @@ Facet is free software under the [GPL](../LICENSE), version 3 or later. The samp
 
 Facet is young. What you may look for and not find yet:
 
-- Replacing, and finding in all files
-- *Save As*, renaming and deleting
+- Replacing in all files at once, and renaming a property in all files that use it
 - Showing an app with its C++, by connecting to the running one
 - Going from a tap in the preview to the lines behind it, and changing colors and sizes in a panel
 - Turning the preview, other text sizes, and languages from right to left

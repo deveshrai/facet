@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "workspace.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -57,6 +58,7 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+        qputenv("FACET_NO_TRASH", "1");
         QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/FacetTest"_L1).removeRecursively();
         QCoreApplication::setApplicationName("FacetMobileTest");
         QCoreApplication::setOrganizationName("FacetTest");
@@ -159,6 +161,95 @@ private slots:
         QTRY_VERIFY2(line() > 50 && line() < 300, qPrintable(QString::number(line())));
         window->resize(before);
         QTest::qWait(200);
+    }
+
+    void longPress()
+    {
+        window->resize(480, 860);
+        auto *text = window->property("editor").value<QQuickItem *>();
+        QObject *menu = window->findChild<QObject *>("editMenu"_L1);
+        static QPointingDevice *touch = QTest::createTouchDevice();
+        const auto press = [&](const QString &word) {
+            QRectF r;
+            QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, int(text->property("text").toString().indexOf(word)) + 1));
+            const QPoint p = text->mapToScene(r.center()).toPoint();
+            QTest::touchEvent(window, touch).press(0, p);
+            QTest::qWait(1100);
+            QTest::touchEvent(window, touch).release(0, p);
+            QTest::qWait(300);
+        };
+        QVERIFY(!menu->property("visible").toBool());
+        press(u"count: 0"_s);
+        QVERIFY(menu->property("opened").toBool());
+        picture("m-phone-long-press"_L1);
+        QCOMPARE(text->property("selectedText").toString(), "count"_L1);
+        picture("m-phone-long-press"_L1);
+        QVERIFY(withText("Cut") && withText("All") && withText("Rename “count”…"));
+        QVERIFY(tap("Copy"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(QGuiApplication::clipboard()->text(), "count"_L1);
+
+        // A tap beside the menu closes it, and nothing else
+        press(u"spacing"_s);
+        QVERIFY(menu->property("opened").toBool());
+        QTest::touchEvent(window, touch).press(0, {460, 700});
+        QTest::touchEvent(window, touch).release(0, {460, 700});
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::qWait(200);
+        QCOMPARE(text->property("selectedText").toString(), "spacing"_L1);
+
+        // The keyboard comes with a tap on the text, and only with that
+        QVERIFY(!text->property("activeFocusOnPress").toBool());
+        window->contentItem()->forceActiveFocus();
+        QRectF line;
+        QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, line), Q_ARG(int, 0));
+        const QPoint first = text->mapToScene(line.center()).toPoint();
+        QTest::touchEvent(window, touch).press(0, first);
+        QVERIFY(text->property("activeFocusOnPress").toBool());
+        QTest::touchEvent(window, touch).release(0, first);
+        QTRY_VERIFY(text->hasActiveFocus());
+        QTRY_VERIFY(!text->property("activeFocusOnPress").toBool());
+
+        // It begins at its top, wherever it was left
+        press(u"spacing"_s);
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        const qreal top = list->property("contentY").toReal();
+        QMetaObject::invokeMethod(list, "positionViewAtEnd");
+        QVERIFY(list->property("contentY").toReal() > top);
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        press(u"spacing"_s);
+        QCOMPARE(list->property("contentY").toReal(), top);
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // Within what is selected: that stays
+        const QString all = text->property("text").toString();
+        const int from = int(all.indexOf("width: 360"_L1)), to = int(all.indexOf("    color:"_L1));
+        QMetaObject::invokeMethod(text, "select", Q_ARG(int, from), Q_ARG(int, to));
+        press(u"height: 640"_s);
+        QVERIFY(menu->property("opened").toBool());
+        QCOMPARE(text->property("selectionStart").toInt(), from);
+        QCOMPARE(text->property("selectionEnd").toInt(), to);
+        QVERIFY(tap("Lines"));
+        QTRY_VERIFY(withText("Move Up"));
+        picture("m-phone-lines"_L1);
+        QVERIFY(tap("Move Up"));
+        QTRY_VERIFY(text->property("text").toString().contains("    width: 360\n    height: 640\n    property int count: 0\n"_L1));
+        QMetaObject::invokeMethod(text, "undo");
+        QCOMPARE(text->property("text").toString(), all);
+        QVERIFY(!menu->property("visible").toBool());
+    }
+
+    void backClosesWindows()
+    {
+        QObject *dialog = window->findChild<QObject *>("exportDialog"_L1);
+        QMetaObject::invokeMethod(dialog, "show");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(window->findChild<QQuickItem *>("exportName"_L1)->property("text").toString(), "Counter"_L1); // not Samples
+        QTest::keyClick(window, Qt::Key_Escape); // on Android, Back
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(window->isVisible());
     }
 
     void starterPages()

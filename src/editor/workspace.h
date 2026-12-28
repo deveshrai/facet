@@ -2,6 +2,7 @@
 #pragma once
 
 #include "drafts.h"
+#include "edits.h"
 #include "file.h"
 #include "messages.h"
 #include "session.h"
@@ -9,6 +10,7 @@
 #include <QFileSystemWatcher>
 #include <QDateTime>
 #include <QFont>
+#include <QPoint>
 #include <QQuickTextDocument>
 #include <QUrl>
 #include <QVariant>
@@ -33,6 +35,7 @@ class Workspace : public QObject
     Q_PROPERTY(Messages *messages READ messages CONSTANT) // from the page while it runs
     // One window at a time, and touch: Android. FACET_MOBILE=1 shows it so on a computer.
     Q_PROPERTY(bool mobile READ mobile CONSTANT)
+    Q_PROPERTY(bool canTrash READ canTrash CONSTANT) // or files are deleted for good
     Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
     Q_PROPERTY(QVariantList toolbox READ toolbox CONSTANT) // components to insert: group, name, about
     Q_PROPERTY(QVariantList pages READ pages CONSTANT) // to begin a new file with: name, about, picture
@@ -103,9 +106,56 @@ public:
     Q_INVOKABLE int insertComponent(int index, int position);
     // New files. The name comes without .qml; the answer is what's wrong with it, if anything.
     QVariantList pages() const;
-    Q_INVOKABLE QString freeName(const QString &like) const;
-    Q_INVOKABLE QString newFile(const QString &name, int page);
-    Q_INVOKABLE int find(const QString &what, int from, bool back) const; // the start, or -1
+    Q_INVOKABLE QString freeName(const QString &like, const QString &into = {}) const;
+    Q_INVOKABLE QString newFile(const QString &name, int page, const QString &into = {}); // into: a folder in the folder
+
+    // The rest is in commands.cpp. A QPoint is a part of the text: from x to y.
+    Q_INVOKABLE QPoint duplicateLines(int from, int to);
+    Q_INVOKABLE QPoint deleteLines(int from, int to);
+    Q_INVOKABLE QPoint moveLines(int from, int to, bool up);
+    Q_INVOKABLE int tidy(int from, int to); // all of it if from is to. Returns how many lines changed
+    Q_INVOKABLE QPoint larger(int from, int to) const;
+    Q_INVOKABLE int lineStart(int line) const;
+    Q_INVOKABLE int lineAt(int position) const;
+    Q_INVOKABLE int lineCount() const;
+    // What a menu for this place can offer: word, uses, color, object, type, known (where it's from)
+    Q_INVOKABLE QVariantMap at(int position) const;
+    Q_INVOKABLE int goToDefinition(int position); // the place for the cursor, or -1
+    Q_INVOKABLE QString renameWord(int position, const QString &to); // everywhere in the file
+    Q_INVOKABLE QPoint wrap(int position, const QString &type); // the object there
+    Q_INVOKABLE int replaceAt(int from, int to, const QString &with); // the end of it
+    Q_INVOKABLE QString componentCode(int index) const;
+    Q_INVOKABLE int setColor(int from, int to, const QColor &color);
+    Q_INVOKABLE QString helpFor(const QString &type) const; // an address, or nothing
+
+    Q_INVOKABLE QVariantList matches(const QString &what, bool exact, bool words) const; // where they begin
+    Q_INVOKABLE int replaceAll(const QString &what, const QString &with, bool exact, bool words);
+    Q_INVOKABLE QVariantList search(const QString &what) const; // in all files: name, line, text
+    Q_INVOKABLE int goToLine(const QString &name, int line);
+
+    // Files and folders by their names in the folder. The answer is what's wrong, if anything.
+    static bool canTrash();
+    Q_INVOKABLE QString relative(const QString &path) const;
+    Q_INVOKABLE QString pathOf(const QUrl &picked) const;
+    Q_INVOKABLE QStringList usersOf(const QString &name) const; // files that use its component
+    Q_INVOKABLE QString renameFile(const QString &name, const QString &to, bool users);
+    Q_INVOKABLE QString duplicateFile(const QString &name, const QString &to);
+    Q_INVOKABLE QString nameForCopy(const QString &name) const;
+    Q_INVOKABLE QString saveAs(File *f, const QUrl &where);
+    Q_INVOKABLE int filesIn(const QString &name) const;
+    Q_INVOKABLE QString removeFile(const QString &name); // to the trash, if there is one. Closes it
+    Q_INVOKABLE void closeOthers(File *f); // but for those with changes
+    Q_INVOKABLE QString badName(const QString &name) const;
+    Q_INVOKABLE void copyText(const QString &text) const;
+    Q_INVOKABLE void showInFolder(const QString &path) const;
+    Q_INVOKABLE QString keys(const QVariant &sequence) const; // as they're written on this system
+
+    // A Qt project of the pages
+    Q_INVOKABLE QVariantMap exportStart() const; // what to offer first
+    Q_INVOKABLE QString exportFolder(const QString &name) const;
+    Q_INVOKABLE QString exportId(const QString &name, const QString &before) const;
+    Q_INVOKABLE QVariantMap exportPlan(const QString &page, bool everything) const;
+    Q_INVOKABLE QVariantMap exportProject(const QString &page, bool everything, const QString &name, const QString &id, const QString &where) const;
 
 signals:
     void editorChanged();
@@ -122,6 +172,10 @@ signals:
 private:
     File *openFile(const QString &path, const Draft *draft = nullptr);
     void keepDrafts();
+    File *opened(const QString &path) const;
+    void moved(File *f, const QString &to);
+    std::pair<QString, int> whereFrom(int position) const;
+    QList<Edits::Span> usesIn(const QString &user, const QString &path) const;
     void setFolder(const QString &path);
     void list();
     void leaveOthers();

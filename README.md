@@ -32,7 +32,10 @@ its own: you don't need Quarry to use it.
 - **Mistakes** are marked in the text, and the preview goes on with the last version that worked.
 - **What the page says while it runs:** errors and `console.log`, with a click to the line.
 - **A preview that crashes** comes back where it was, and leaves the editor alone. It has a process of its own.
-- Tabs, undo for each file, find, comments, indenting, and files changed by other programs.
+- **Export as a Qt project** that Qt Creator and Quarry build into an app.
+- **A menu for everything:** right-click, or press and hold, in the text, on files, tabs and components. Rename, duplicate and move
+  lines, tidy up, go to where a name comes from, change a color, wrap an object in a layout.
+- Tabs, undo for each file, find and replace, drafts of what isn't saved, and files changed by other programs.
 
 **What it can't show yet:** files that need types written in C++. An app that keeps its data in C++ shows
 without it, or not at all. Connecting to the real app is the answer to that, and comes later.

@@ -289,6 +289,26 @@ Rectangle {
     save("messages"_L1, {noted, editor()}, 1200);
     press("Close"_L1);
 
+    // The menu in the text, and the export
+    window->resize(900, 860);
+    open(dir.filePath("Cart"_L1));
+    {
+        QRectF r;
+        QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, int(shown().indexOf("total\n"_L1)) + 1));
+        QTest::mouseClick(window, Qt::RightButton, {}, text->mapToScene(r.center()).toPoint());
+        const QImage menu = editor();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("editMenu"_L1), "close");
+        wait();
+        QObject *dialog = window->findChild<QObject *>("exportDialog"_L1);
+        QMetaObject::invokeMethod(dialog, "show");
+        dialog->setProperty("where", u"/Users/ada/Projects"_s);
+        window->findChild<QQuickItem *>("exportName"_L1)->setProperty("text", u"Shopping"_s);
+        window->findChild<QQuickItem *>("exportId"_L1)->setProperty("text", u"org.example.shopping"_s);
+        save("menu"_L1, {menu, editor()}, 1500);
+        QMetaObject::invokeMethod(dialog, "close");
+    }
+
     // The toolbox
     window->resize(900, 640);
     wait();
@@ -303,13 +323,14 @@ Rectangle {
     press("Files"_L1);
 
     // A new page
-    QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show");
+    QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()));
     wait(800);
     save("new"_L1, {editor()});
     work->stopPreview();
     delete engine;
 
-    // As on a phone
+    // As on a phone. What was changed for the pictures above isn't to come back
+    QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/Drafts"_L1).removeRecursively();
     engine = start(true);
     window->resize(480, 860);
     QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(recipes)));

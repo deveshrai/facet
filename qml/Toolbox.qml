@@ -11,6 +11,7 @@ ColumnLayout {
     required property bool touch
     property var open: touch ? {} : { [work.toolbox[0]?.group]: true } // on a phone, all the groups first
     signal picked(int index)
+    signal menu(Item item, var tool)
 
     readonly property var rows: {
         const r = [], sought = search.text.trim().toLowerCase()
@@ -61,6 +62,8 @@ ColumnLayout {
             implicitHeight: head ? (box.touch ? 44 : 32) : (box.touch ? 54 : 44)
             text: head ? entry.head : entry.name ?? ""
             leftPadding: 8
+            onPressAndHold: if (!head) box.menu(row, entry)
+            TapHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedButtons: Qt.RightButton; enabled: !row.head; onTapped: box.menu(row, row.entry) }
             onClicked: {
                 if (!head) {
                     box.picked(entry.index)

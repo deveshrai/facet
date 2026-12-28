@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "completer.h"
+#include "edits.h"
+#include "exporter.h"
 #include "toolbox.h"
 #include "workspace.h"
 
@@ -12,6 +14,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -73,6 +76,7 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+        qputenv("FACET_NO_TRASH", "1");
         QQuickStyle::setStyle(u"Basic"_s);
     }
 
@@ -336,6 +340,308 @@ private slots:
         for (int i = 0; i < all.size(); ++i)
             QTest::newRow(qPrintable(all[i].toMap()["name"_L1].toString())) << i;
     }
+    void lines_data()
+    {
+        QTest::addColumn<QString>("what");
+        QTest::addColumn<QString>("before"); // [ and ] are the selection, ^ the cursor
+        QTest::addColumn<QString>("after");
+        QTest::newRow("duplicate") << u"duplicate"_s << u"a\nb^b\nc"_s << u"a\nbb\nb^b\nc"_s;
+        QTest::newRow("duplicate two") << u"duplicate"_s << u"a[a\nbb\n]c"_s << u"aa\nbb\na[a\nbb\n]c"_s;
+        QTest::newRow("duplicate the last") << u"duplicate"_s << u"a\n^c"_s << u"a\nc\n^c"_s;
+        QTest::newRow("delete") << u"delete"_s << u"aa\nb^b\ncc"_s << u"aa\nc^c"_s;
+        QTest::newRow("delete the last") << u"delete"_s << u"aa\nbbb^b"_s << u"aa^"_s;
+        QTest::newRow("delete the only one") << u"delete"_s << u"aa^"_s << u"^"_s;
+        QTest::newRow("delete some") << u"delete"_s << u"aa\n[bb\ncc\n]dd"_s << u"aa\n^dd"_s;
+        QTest::newRow("up") << u"up"_s << u"a\nbbb\nc^c\nd"_s << u"a\nc^c\nbbb\nd"_s;
+        QTest::newRow("up, the last") << u"up"_s << u"bbb\nc^c"_s << u"c^c\nbbb"_s;
+        QTest::newRow("up, the first") << u"up"_s << u"^a\nb"_s << u"^a\nb"_s;
+        QTest::newRow("up, some") << u"up"_s << u"x\n[a\nb\n]c"_s << u"[a\nb\n]x\nc"_s;
+        QTest::newRow("down") << u"down"_s << u"a^a\nbbb\nc"_s << u"bbb\na^a\nc"_s;
+        QTest::newRow("down, to the end") << u"down"_s << u"x\na^a\nb"_s << u"x\nb\na^a"_s;
+        QTest::newRow("down, the last") << u"down"_s << u"a\nb^"_s << u"a\nb^"_s;
+        QTest::newRow("down, some") << u"down"_s << u"[a\nb]\nc\nd"_s << u"c\n[a\nb]\nd"_s;
+    }
+    void lines()
+    {
+        QFETCH(QString, what);
+        QFETCH(QString, before);
+        QFETCH(QString, after);
+        const auto marks = [](QString t, Edits::Span *s) {
+            const int one = int(t.indexOf('^'_L1));
+            *s = one >= 0 ? Edits::Span{one, one} : Edits::Span{int(t.indexOf('['_L1)), int(t.indexOf(']'_L1)) - 1};
+            return t.remove('^'_L1).remove('['_L1).remove(']'_L1);
+        };
+        Edits::Span s, wanted;
+        QTextDocument d;
+        const QString start = marks(before, &s), end = marks(after, &wanted);
+        d.setPlainText(start);
+        const Edits::Span r = what == "duplicate"_L1 ? Edits::duplicate(&d, s) : what == "delete"_L1 ? Edits::remove(&d, s) : Edits::move(&d, s, what == "up"_L1);
+        QCOMPARE(d.toPlainText(), end);
+        QCOMPARE(r.from, wanted.from);
+        QCOMPARE(r.to, wanted.to);
+        if (start != end) {
+            d.undo(); // in one step
+            QCOMPARE(d.toPlainText(), start);
+        }
+    }
+
+    void tidyLeavesAlone_data()
+    {
+        QTest::addColumn<QString>("text");
+        for (const auto &folder : {"samples"_L1, "pages"_L1, "qml"_L1}) {
+            QDirIterator all(QStringLiteral(FACET_SOURCE "/") + folder, {"*.qml"_L1}, QDir::Files, QDirIterator::Subdirectories);
+            while (all.hasNext()) {
+                QFile f(all.next());
+                QVERIFY(f.open(QIODevice::ReadOnly));
+                QTest::newRow(qPrintable(f.fileName().section('/'_L1, -2))) << QString::fromUtf8(f.readAll()).replace("\r\n"_L1, "\n"_L1);
+            }
+        }
+        for (const Tool &t : Tool::all())
+            QTest::newRow(qPrintable("toolbox "_L1 + t.name)) << t.code;
+    }
+    void tidyLeavesAlone()
+    {
+        QFETCH(QString, text);
+        QTextDocument d;
+        d.setPlainText(text);
+        Edits::tidy(&d, text, {0, int(text.size())});
+        QCOMPARE(d.toPlainText(), text);
+    }
+    void tidy()
+    {
+        const QString messy = u"import QtQuick\n  Item {  \n x: 1\n\n\n\tText {\ntext: `a\n   b`   \n  font { bold: true\n     italic: true }\n}\n"
+                              "function f(a) {\nif (a)\nreturn 1\nelse {\nswitch (a) {\n  case 1:\nx = 2\n break\n   default:\nbreak\n}\n  }\n"
+                              "/* one\n   two */\nreturn a\n  + 1\n// }\n}\n}\n"_s;
+        const QString neat = u"import QtQuick\nItem {\n    x: 1\n\n\n    Text {\n        text: `a\n   b`\n        font { bold: true\n           italic: true }\n    }\n"
+                             "    function f(a) {\n        if (a)\n            return 1\n        else {\n            switch (a) {\n                case 1:\n                    x = 2\n                    break\n"
+                             "                default:\n                    break\n            }\n        }\n        /* one\n           two */\n        return a\n          + 1\n        // }\n    }\n}\n"_s;
+        QTextDocument d;
+        d.setPlainText(messy);
+        QVERIFY(Edits::tidy(&d, messy, {0, int(messy.size())}) > 10);
+        QCOMPARE(d.toPlainText().split('\n'_L1), neat.split('\n'_L1));
+        QCOMPARE(Edits::tidy(&d, neat, {0, int(neat.size())}), 0);
+        d.undo();
+        QCOMPARE(d.toPlainText(), messy);
+        // Only some lines
+        const QString some = u"Item {\nx: 1\ny: 1\nz: 1\n}\n"_s;
+        d.setPlainText(some);
+        const int y = int(some.indexOf('y'_L1));
+        QCOMPARE(Edits::tidy(&d, some, {y, y + 2}), 1);
+        QCOMPARE(d.toPlainText(), u"Item {\nx: 1\n    y: 1\nz: 1\n}\n"_s);
+        // Whatever it is, only spaces change
+        QRandomGenerator random(7);
+        for (int i = 0; i < 400; ++i) {
+            QString t = messy;
+            for (int k = 0; k < 12; ++k)
+                t.remove(random.bounded(int(t.size())), 1);
+            d.setPlainText(t);
+            Edits::tidy(&d, t, {0, int(t.size())});
+            const QString now = d.toPlainText();
+            const auto bare = [](QString s) { return s.remove(QRegularExpression("\\s"_L1)); };
+            QCOMPARE(bare(now), bare(t));
+            QCOMPARE(now.count('\n'_L1), t.count('\n'_L1));
+        }
+    }
+
+    void larger()
+    {
+        const QString t = u"Item {\n    Text {\n        text: qsTr(\"some words\")\n        x: 1\n    }\n}\n"_s;
+        const Scan scan(t);
+        Edits::Span s{int(t.indexOf("words"_L1)) + 2, int(t.indexOf("words"_L1)) + 2};
+        QStringList steps;
+        for (int i = 0; i < 12 && s.to - s.from < t.size(); ++i) {
+            s = Edits::larger(scan, s);
+            steps << t.sliced(s.from, s.to - s.from);
+        }
+        QCOMPARE(steps, QStringList({u"some words"_s, u"\"some words\""_s, u"(\"some words\")"_s, u"text: qsTr(\"some words\")"_s,
+            u"text: qsTr(\"some words\")\n        x: 1"_s, u"{\n        text: qsTr(\"some words\")\n        x: 1\n    }"_s,
+            t.sliced(11, t.lastIndexOf("    }"_L1) - 6), t.trimmed().sliced(5), t.trimmed(), t}));
+    }
+
+    void wrapping()
+    {
+        const QString t = u"import QtQuick\n\nItem {\n    contentItem: Text {\n        text: \"a\"\n    }\n    Behavior on x { NumberAnimation {} }\n}\n"_s;
+        QTextDocument d;
+        d.setPlainText(t);
+        const Scan scan(t);
+        const auto at = [&t](const char *w) { return int(t.indexOf(QLatin1StringView(w))); };
+        for (const char *w : {"Text {", "text", "\"a\""})
+            QCOMPARE(scan.blocks[Edits::wrappable(scan, at(w))].name, "Text"_L1);
+        QCOMPARE(Edits::wrappable(scan, at("Behavior") + 2), -1);
+        QCOMPARE(Edits::wrappable(scan, at("contentItem")), -1); // the outermost object
+        const Edits::Span s = Edits::wrap(&d, scan, Edits::wrappable(scan, at("text")), u"ColumnLayout"_s, {u"QtQuick.Layouts"_s});
+        const QString now = d.toPlainText();
+        QCOMPARE(now, u"import QtQuick\nimport QtQuick.Layouts\n\nItem {\n    contentItem: ColumnLayout {\n        Text {\n            text: \"a\"\n        }\n    }\n    Behavior on x { NumberAnimation {} }\n}\n"_s);
+        QCOMPARE(now.sliced(s.from, s.to - s.from), "ColumnLayout"_L1);
+        d.undo();
+        QCOMPARE(d.toPlainText(), t);
+    }
+
+    void definitions_data()
+    {
+        QTest::addColumn<QString>("place"); // ^ before the word that is asked about
+        QTest::addColumn<QString>("leads"); // ^ before the place it leads to, or a type and a member
+        QTest::newRow("id") << u"^page.count"_s << u"id: ^page"_s;
+        QTest::newRow("property of an id") << u"page.^count"_s << u"int ^count"_s;
+        QTest::newRow("property") << u"= ^count + 1"_s << u"int ^count"_s;
+        QTest::newRow("handler of a change") << u"^onCountChanged"_s << u"int ^count"_s;
+        QTest::newRow("handler of a signal") << u"^onPicked"_s << u"signal ^picked"_s;
+        QTest::newRow("function") << u": ^add()"_s << u"function ^add"_s;
+        QTest::newRow("in a function") << u"return ^sum"_s << u"let ^sum"_s;
+        QTest::newRow("inline component") << u"^Dot {}"_s << u"component ^Dot"_s;
+        QTest::newRow("type") << u"^Card {"_s << u"Card"_s;
+        QTest::newRow("of a type") << u"card.^title"_s << u"Card.title"_s;
+        QTest::newRow("set on a type") << u"^title: 1"_s << u"Card.title"_s;
+        QTest::newRow("file") << u"\"^Other.qml"_s << u"\"Other.qml\""_s;
+        QTest::newRow("comment") << u"// ^count"_s << u""_s;
+        QTest::newRow("nothing") << u"^nowhere"_s << u"Rectangle.nowhere"_s;
+    }
+    void definitions()
+    {
+        QFETCH(QString, place);
+        QFETCH(QString, leads);
+        const QString t = u"import QtQuick\nRectangle {\n    id: page\n    property int count: 0\n    signal picked(int n)\n    onCountChanged: page.count\n"
+                          "    function add() { let sum = count + 1; return sum }\n    component Dot: Rectangle { width: 4 }\n    Dot {}\n    Card { id: card; title: 1 }\n"
+                          "    onPicked: add()\n    Loader { source: \"Other.qml\" }\n    x: card.title + nowhere // count\n}\n"_s;
+        const auto spot = [&t](QString w) {
+            const int by = int(w.indexOf('^'_L1));
+            const int at = int(t.indexOf(w.remove('^'_L1)));
+            return at < 0 ? -1 : at + by;
+        };
+        QVERIFY(spot(place) >= 0);
+        const Edits::Definition d = Edits::definition(Scan(t), spot(place) + 1);
+        if (leads.contains('^'_L1))
+            QCOMPARE(d.position, spot(leads));
+        else
+            QCOMPARE((d.type.isEmpty() ? QString() : d.member.isEmpty() ? d.type : d.type + '.'_L1 + d.member) + (d.file.isEmpty() ? QString() : '"'_L1 + d.file + '"'_L1), leads);
+    }
+
+    void files()
+    {
+        QTemporaryDir temporary;
+        const QDir dir(QFileInfo(temporary.path()).canonicalFilePath());
+        const auto write = [&dir](const QString &name, const QByteArray &t) {
+            QDir().mkpath(QFileInfo(dir.filePath(name)).path());
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(t) == t.size());
+        };
+        const auto read = [&dir](const QString &name) {
+            QFile f(dir.filePath(name));
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        write(u"Main.qml"_s, "import QtQuick\nItem {\n    Card { text: \"Card\" }\n    Loader { source: \"Card.qml\" }\n    property int a: Text.Card\n}\n");
+        write(u"Card.qml"_s, "import QtQuick\nText {}\n");
+        write(u"parts/List.qml"_s, "import QtQuick\nimport \"..\" as Up\nUp.Card {}\n");
+        write(u"parts/Alone.qml"_s, "import QtQuick\nCard {}\n"); // another one, that it doesn't find
+        Workspace w;
+        QVERIFY(w.open(QUrl::fromLocalFile(dir.path())));
+        w.openName(u"Card.qml"_s);
+        QCOMPARE(w.usersOf(u"Card.qml"_s), QStringList({u"Main.qml"_s, u"parts/List.qml"_s}));
+        for (const auto &bad : {""_L1, "a/b.qml"_L1, ".x.qml"_L1, "Tag"_L1, "Tag.js"_L1, "Main.qml"_L1})
+            QVERIFY2(!w.renameFile(u"Card.qml"_s, bad, true).isEmpty(), bad.data());
+        QCOMPARE(w.renameFile(u"Card.qml"_s, u"Tag.qml"_s, true), QString());
+        QVERIFY(QFile::exists(dir.filePath(u"Tag.qml"_s)) && !QFile::exists(dir.filePath(u"Card.qml"_s)));
+        QCOMPARE(w.current()->path(), dir.filePath(u"Tag.qml"_s)); // still in front
+        QVERIFY(!w.current()->modified());
+        QCOMPARE(w.names(), QStringList({u"Main.qml"_s, u"Tag.qml"_s, u"parts/Alone.qml"_s, u"parts/List.qml"_s}));
+        QVERIFY(read(u"Main.qml"_s).contains("Card {"_L1)); // not saved by itself
+        QVERIFY(w.saveAll());
+        QCOMPARE(read(u"Main.qml"_s), u"import QtQuick\nItem {\n    Tag { text: \"Card\" }\n    Loader { source: \"Tag.qml\" }\n    property int a: Text.Card\n}\n"_s);
+        QCOMPARE(read(u"parts/List.qml"_s), u"import QtQuick\nimport \"..\" as Up\nUp.Tag {}\n"_s);
+
+        // Only other capitals, which some file systems take for the same file
+        QCOMPARE(w.renameFile(u"Tag.qml"_s, u"TAG.qml"_s, false), QString());
+        QVERIFY(w.names().contains(u"TAG.qml"_s));
+        // A folder, with files open from it that have changes
+        w.openName(u"parts/List.qml"_s);
+        QTextCursor(w.current()->text()).insertText(u"// 1\n"_s);
+        QCOMPARE(w.renameFile(u"parts"_s, u"bits"_s, false), QString());
+        QCOMPARE(w.current()->path(), dir.filePath(u"bits/List.qml"_s));
+        QVERIFY(w.current()->modified() && w.save(w.current()));
+        QVERIFY(read(u"bits/List.qml"_s).startsWith("// 1"_L1));
+
+        QCOMPARE(w.nameForCopy(u"TAG.qml"_s), "TAG2.qml"_L1);
+        QTextCursor(w.current()->text()).insertText(u"// 2\n"_s);
+        QCOMPARE(w.duplicateFile(u"bits/List.qml"_s, u"List2.qml"_s), QString());
+        QVERIFY(read(u"bits/List2.qml"_s).startsWith("// 2\n// 1"_L1)); // as one sees it
+        QVERIFY(!w.duplicateFile(u"bits/List.qml"_s, u"List2.qml"_s).isEmpty());
+        QCOMPARE(w.newFile(u"Page"_s, 0, u"new/deep"_s), QString());
+        QVERIFY(w.names().contains(u"new/deep/Page.qml"_s));
+
+        // Save As: this one goes on under the new name
+        w.openName(u"Main.qml"_s);
+        QTextCursor(w.current()->text()).insertText(u"// 3\n"_s);
+        QCOMPARE(w.saveAs(w.current(), QUrl::fromLocalFile(dir.filePath(u"Second"_s))), QString());
+        QCOMPARE(w.current()->name(), "Second.qml"_L1);
+        QVERIFY(!w.current()->modified() && read(u"Second.qml"_s).startsWith("// 3"_L1) && !read(u"Main.qml"_s).contains("// 3"_L1));
+
+        QCOMPARE(w.search(u"UP.tag"_s).size(), 2);
+        QCOMPARE(w.search(u"UP.tag"_s).constFirst().toMap()["line"_L1].toInt(), 5);
+
+        QCOMPARE(w.filesIn(u"bits"_s), 3);
+        QVERIFY(!w.removeFile(QString()).isEmpty());
+        QCOMPARE(w.removeFile(u"bits"_s), QString());
+        QVERIFY(!QFile::exists(dir.filePath(u"bits"_s)));
+        QVERIFY(std::none_of(w.files().cbegin(), w.files().cend(), [](File *f) { return f->path().contains("bits"_L1); }));
+        w.discard();
+    }
+
+    void exportNames()
+    {
+        QCOMPARE(Exporter::module(u"My recipes"_s), "MyRecipes"_L1);
+        QCOMPARE(Exporter::module(u"Café & co. 2"_s), "CafeCo2"_L1);
+        QCOMPARE(Exporter::module(u"2 things"_s), "App2Things"_L1);
+        QCOMPARE(Exporter::module(u"日本"_s), "App"_L1);
+        QCOMPARE(Exporter::module(u"qt quick"_s), "MyQtQuick"_L1);
+        for (const auto &good : {"org.example.a"_L1, "a.b1_c"_L1})
+            QVERIFY(Exporter::goodId(good));
+        for (const auto &bad : {""_L1, "a"_L1, "a..b"_L1, "a.1b"_L1, "a.b-c"_L1, "org.new.app"_L1, "a.b."_L1})
+            QVERIFY(!Exporter::goodId(bad));
+    }
+
+    void exportPlan()
+    {
+        QTemporaryDir temporary;
+        const QDir dir(QFileInfo(temporary.path()).canonicalFilePath() + "/app"_L1);
+        const auto write = [&dir](const QString &name, const QByteArray &t) {
+            QDir().mkpath(QFileInfo(dir.filePath(name)).path());
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(t) == t.size());
+        };
+        write(u"Main.qml"_s, "import QtQuick\nimport \"parts\"\nimport \"sums.js\" as Sums\nimport QtMultimedia\nimport MyThings\nItem {\n Knob {}\n Image { source: \"pictures/a.png\" }\n"
+              " Image { source: `icons/${name}.svg` }\n Loader { source: \"Later.qml\" }\n Image { source: \"../out.png\" }\n}\n");
+        write(u"parts/Knob.qml"_s, "import QtQuick\nItem { Image { source: \"knob.png\" } }\n");
+        for (const auto &n : {"parts/knob.png"_L1, "pictures/a.png"_L1, "pictures/b.png"_L1, "icons/x.svg"_L1, "icons/y.svg"_L1, "notes.md"_L1, "../out.png"_L1})
+            write(n, "x");
+        write(u"sums.js"_s, "function a() {}\n");
+        write(u"Later.qml"_s, "import QtQuick\nItem {}\n");
+        write(u"Unused.qml"_s, "import QtQuick\nItem {}\n");
+        Workspace w;
+        QVERIFY(w.open(QUrl::fromLocalFile(dir.path())));
+        const QVariantMap some = w.exportPlan(u"Main.qml"_s, false), all = w.exportPlan(u"Main.qml"_s, true);
+        QCOMPARE(some["code"_L1].toStringList(), QStringList({u"Later.qml"_s, u"Main.qml"_s, u"parts/Knob.qml"_s, u"sums.js"_s}));
+        QCOMPARE(some["others"_L1].toStringList(), QStringList({u"icons/x.svg"_s, u"icons/y.svg"_s, u"parts/knob.png"_s, u"pictures/a.png"_s}));
+        QCOMPARE(some["notes"_L1].toStringList().size(), 2); // what's outside, and MyThings
+        QVERIFY(all["code"_L1].toStringList().contains(u"Unused.qml"_s) && all["others"_L1].toStringList().contains(u"pictures/b.png"_s));
+        QVERIFY(!all["others"_L1].toStringList().contains(u"notes.md"_s));
+
+        const QString to = QFileInfo(dir.path()).path();
+        const auto wrong = [&](const QString &name, const QString &id, const QString &where) { return w.exportProject(u"Main.qml"_s, false, name, id, where)["wrong"_L1].toString(); };
+        QVERIFY(!wrong(u" "_s, u"org.a"_s, to).isEmpty());
+        QVERIFY(!wrong(u"A"_s, u"a"_s, to).isEmpty());
+        QVERIFY(QDir(to).mkpath(u"IsThere/x"_s));
+        QVERIFY(!wrong(u"is there"_s, u"org.a"_s, to).isEmpty());
+        QVERIFY(QDir(to + "/IsThere"_L1).removeRecursively());
+        QVERIFY(!wrong(u"A"_s, u"org.a"_s, dir.path()).isEmpty()); // into itself
+        QVERIFY(!wrong(u"A"_s, u"org.a"_s, to + "/nowhere"_L1).isEmpty());
+        QCOMPARE(QDir(to).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList(u"app"_s)); // nothing was made
+        QTextCursor(w.current()->text()).insertText(u"// not saved\n"_s);
+        QCOMPARE(wrong(u"A/b"_s, u"org.a"_s, to), QString());
+        QFile f(to + "/AB/qml/Main.qml"_L1);
+        QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().startsWith("// not saved"));
+        w.discard();
+    }
+
     void drafts()
     {
         const QDir kept(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/Drafts"_L1);

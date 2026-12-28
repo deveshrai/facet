@@ -10,6 +10,9 @@ and this tutorial makes one of the task list, with a part in C++.
 
 ## 1. The project
 
+**The short way:** *File › Export as Qt Project…* in Facet writes all of this part for you. See
+[the manual](../MANUAL.md#exporting-a-qt-project). It's still good to know what is in there, so here it is by hand.
+
 A Qt app needs three things: the QML files, a small `main.cpp` that starts them, and a `CMakeLists.txt` that says what
 belongs together. Lay them out like this:
 

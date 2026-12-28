@@ -36,6 +36,7 @@ public:
     void add(const QList<Message> &some);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void copy() const;
+    Q_INVOKABLE QString textAt(int row) const { return at(row).text; }
 
 signals:
     void changed();

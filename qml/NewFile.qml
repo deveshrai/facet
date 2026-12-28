@@ -13,7 +13,10 @@ Popup {
     property bool named: false // by hand
     signal created()
 
-    function show() {
+    property string into // a folder in the folder
+
+    function show(folder) {
+        into = folder ?? ""
         chosen = 0
         named = false
         wrong.text = ""
@@ -27,11 +30,11 @@ Popup {
     }
     function suggestName() {
         if (!named)
-            name.text = work.freeName(chosen === 0 ? "Page" : work.pages[chosen].file)
+            name.text = work.freeName(chosen === 0 ? "Page" : work.pages[chosen].file, into)
     }
     function create() {
         Qt.inputMethod.commit()
-        wrong.text = work.newFile(name.text.replace(/\.qml$/, ""), chosen)
+        wrong.text = work.newFile(name.text.replace(/\.qml$/, ""), chosen, into)
         if (wrong.text)
             return
         close()
@@ -68,7 +71,7 @@ Popup {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: wrong.text ? "#ff8a80" : Theme.faint
-            text: wrong.text || qsTr("Goes into %1").arg(popup.work.folder.split("/").pop())
+            text: wrong.text || qsTr("Goes into %1").arg(popup.work.folder.split("/").pop() + (popup.into ? "/" + popup.into : ""))
             QtObject { id: wrong; property string text }
         }
         GridView {

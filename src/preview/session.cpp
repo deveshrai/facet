@@ -294,6 +294,12 @@ void Session::forget(const QString &file)
     check();
 }
 
+void Session::moved(const QString &file)
+{
+    m_file = file;
+    show(file, m_geometry, false);
+}
+
 void Session::setLook(const QSize &size, Scheme scheme)
 {
     m_size = size;

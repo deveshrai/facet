@@ -48,6 +48,7 @@ public:
     void stop();
     // What a file holds now, saved or not. Shows up in the preview at once.
     void setText(const QString &file, const QString &text);
+    void moved(const QString &file); // the one that is shown has another name now
     void forget(const QString &file); // it is closed: what's on disk counts again
     // How the preview looks at things. An empty size leaves the window as it is.
     enum Scheme { AsSystem, Light, Dark };
