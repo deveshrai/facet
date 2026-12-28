@@ -952,7 +952,7 @@ private slots:
         QVERIFY2(dialog->property("wrong").toString().isEmpty(), qPrintable(dialog->property("wrong").toString()));
         QTRY_COMPARE(dialog->property("done").toString(), to.path() + "/MyFirstApp"_L1);
         picture("k-8-exported"_L1);
-        for (const auto &f : {"CMakeLists.txt"_L1, "main.cpp"_L1, "README.md"_L1, ".gitignore"_L1, "qml/Card.qml"_L1})
+        for (const auto &f : {"CMakeLists.txt"_L1, "main.cpp"_L1, "README.md"_L1, ".gitignore"_L1, "qml/Main.qml"_L1})
             QVERIFY2(QFile::exists(to.path() + "/MyFirstApp/"_L1 + f), f.data());
         click(with(u"Open in Facet"_s));
         QTRY_VERIFY(!dialog->property("visible").toBool());
