@@ -19,9 +19,9 @@ ApplicationWindow {
         }
     }
 
-    header: Rectangle {
-        height: 56
-        color: Look.accent
+    header: ToolBar {
+        contentHeight: 56
+        background: Rectangle { color: Look.accent }
 
         ToolButton {
             anchors.verticalCenter: parent.verticalCenter

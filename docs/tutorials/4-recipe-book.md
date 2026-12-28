@@ -212,9 +212,9 @@ ApplicationWindow {
 
     property int chosen: -1
 
-    header: Rectangle {
-        height: 56
-        color: Look.accent
+    header: ToolBar {
+        contentHeight: 56
+        background: Rectangle { color: Look.accent }
 
         ToolButton {
             anchors.verticalCenter: parent.verticalCenter
@@ -259,6 +259,8 @@ ApplicationWindow {
 <!-- picture: t4-page.png 390x640 | chosen = 1; stack.push(recipe) -->
 
 A `Component` is a pattern: nothing is made of it until someone asks, here the `StackView`.
+
+The header is a `ToolBar`, not a plain `Rectangle`, because it leaves room for the system's own bar at the top of a phone. Its color goes on behind that bar.
 
 Choose a recipe in the preview. Now go to `RecipePage.qml` and change `font.pixelSize: 72` to `96`. The recipe stays
 open. While there are pages on a stack, Facet changes the running app in place instead of starting it again, so you can
@@ -359,9 +361,9 @@ ApplicationWindow {
         }
     }
 
-    header: Rectangle {
-        height: 56
-        color: Look.accent
+    header: ToolBar {
+        contentHeight: 56
+        background: Rectangle { color: Look.accent }
 
         ToolButton {
             anchors.verticalCenter: parent.verticalCenter
