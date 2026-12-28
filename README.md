@@ -94,4 +94,6 @@ It builds that way, but the result hasn't been run on an Intel Googlebook yet. P
 
 ## License
 
-[GPL-3.0](LICENSE) or later. What you make with Facet is yours, under any license.
+Facet is under the [GPL-3.0](LICENSE) or later. The [samples](samples), the [pages to start from](pages) and the
+[toolbox's components](toolbox.txt) are under the [MIT license](LICENSES/MIT.txt), so that you can copy them into any app.
+What you make with Facet is yours, under any license.

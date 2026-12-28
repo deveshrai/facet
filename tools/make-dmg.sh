@@ -29,7 +29,7 @@ for f in "$app/Contents/MacOS/facet" "$app"/Contents/PlugIns/qmltooling/*.dylib;
 done
 strip -x "$app/Contents/MacOS/facet"
 mkdir -p "$app/Contents/Resources/licenses" "$out"
-cp LICENSE THIRD-PARTY.md LICENSES/LGPL-3.0-only.txt "$app/Contents/Resources/licenses/"
+cp LICENSE THIRD-PARTY.md LICENSES/LGPL-3.0-only.txt LICENSES/MIT.txt "$app/Contents/Resources/licenses/"
 codesign --force --deep --sign "${SIGN_IDENTITY:--}" ${SIGN_IDENTITY:+--options runtime --timestamp} "$app"
 codesign --verify --deep --strict "$app"
 stage="$build/dmg"

@@ -1257,7 +1257,8 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 - **On a Mac** these are in `~/Library/Preferences/com.facet.Facet.plist`, and the sample is in `~/Library/Application Support/Facet`. What your previews keep with `Settings` is in
   `~/Library/Preferences/io.github.deveshrai.facet.Facet.plist`. You can delete all three. On Android they go with the app.
 
-Facet is free software under the [GPL](../LICENSE), version 3 or later. What you make with it is yours, under any license.
+Facet is free software under the [GPL](../LICENSE), version 3 or later. The samples, the starter pages and the components of the toolbox are under the
+[MIT license](../LICENSES/MIT.txt), so you can copy them into any app. What you make with Facet is yours, under any license.
 
 ## What's missing
 

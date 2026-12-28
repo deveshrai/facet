@@ -8,6 +8,13 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Facet contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# What is there to be copied into other apps.
+[[annotations]]
+path = ["samples/**", "pages/**", "toolbox.txt"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Facet contributors"
+SPDX-License-Identifier = "MIT"
+
 # The license Qt is used under, for the downloads.
 [[annotations]]
 path = "THIRD-PARTY.md"

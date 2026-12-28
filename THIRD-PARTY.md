@@ -1,6 +1,7 @@
 # What the downloads contain besides Facet
 
-Facet is GPL-3.0 or later (`LICENSE`).
+Facet is GPL-3.0 or later (`LICENSE`). Its samples, starter pages and toolbox components are under the MIT license (`MIT.txt`,
+in the source code `LICENSES/MIT.txt`).
 
 **Qt 6.12.0**, © The Qt Company Ltd. and contributors, used under the GNU Lesser General Public License
 version 3 (`LICENSES/LGPL-3.0-only.txt`, which adds to the GPL in `LICENSE`). It is in the downloads as separate
