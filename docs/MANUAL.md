@@ -1,7 +1,7 @@
 # Facet's manual
 
 Facet is an editor for QML with a live preview: you change the text, and the interface changes with it. This manual is about all of
-it, for Facet 0.2.2 on the Mac and on Android.
+it, for Facet 0.3 on the Mac and on Android.
 
 **Other places to look:** the [tutorials](tutorials/README.md) make seven things from an empty page to the end. The
 [API reference](reference/README.md) lists what there is to write in QML.
