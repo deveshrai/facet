@@ -127,6 +127,11 @@ private slots:
         e.setCommitString("Ani"_L1);
         QCoreApplication::sendEvent(text, &e);
         QTRY_VERIFY(list->property("visible").toBool());
+        const QSize wide = window->size();
+        window->resize(300, wide.height());
+        QTRY_VERIFY(list->property("x").toReal() + list->property("width").toReal() <= 300);
+        window->resize(wide);
+        QTest::qWait(100);
         // By a tap on the second one. The text below must not take it for one of its own.
         auto *content = list->property("contentItem").value<QQuickItem *>();
         const QPoint p = content->mapToScene({60, 60}).toPoint();
@@ -138,6 +143,22 @@ private slots:
         QVERIFY2(after.sliced(at).startsWith(offers.value(1).toMap()["name"_L1].toString() + " {"_L1), qPrintable(after));
         while (text->property("canUndo").toBool() && text->property("text").toString() != before)
             QMetaObject::invokeMethod(text, "undo");
+    }
+
+    void cursorStaysInSight()
+    {
+        auto *text = window->property("editor").value<QQuickItem *>();
+        const QSize before = window->size();
+        const auto line = [text] { return text->mapToScene(text->property("cursorRectangle").toRectF().center()).y(); };
+        text->forceActiveFocus();
+        text->setProperty("cursorPosition", 0);
+        text->setProperty("cursorPosition", int(text->property("text").toString().indexOf("count += 1"_L1)));
+        QTest::qWait(100);
+        QVERIFY(line() > 330);
+        window->resize(before.width(), 330); // as a keyboard does it
+        QTRY_VERIFY2(line() > 50 && line() < 300, qPrintable(QString::number(line())));
+        window->resize(before);
+        QTest::qWait(200);
     }
 
     void starterPages()
@@ -164,6 +185,21 @@ private slots:
         QVERIFY(tap("Stop"));
         QTRY_VERIFY(!work->running());
         QCOMPARE(work->messages()->count(), 2);
+
+        // A keyboard leaves half of the window, or less: there's always code to see
+        const QSize before = window->size();
+        auto *text = window->findChild<QQuickItem *>("messageRows"_L1);
+        QVERIFY(text && text->isVisible());
+        window->resize(before.width(), 330);
+        QTRY_VERIFY(text->height() < 120);
+        QVERIFY(text->isVisible());
+        picture("m-phone-messages-keyboard"_L1);
+        window->resize(before.width(), 220);
+        QTRY_VERIFY(!text->isVisible());
+        QVERIFY(withText("Messages: 2"));
+        window->resize(before);
+        QTRY_VERIFY(text->isVisible());
+
         QVERIFY(tap("Clear"));
         QCOMPARE(work->messages()->count(), 0);
         QVERIFY(tap("Close"));

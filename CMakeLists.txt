@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.3.0 LANGUAGES CXX)
+project(Facet VERSION 0.3.1 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -27,12 +27,12 @@ target_link_libraries(preview PUBLIC Qt6::Quick Qt6::Network PRIVATE Qt6::QmlDeb
 
 # The editor, apart from the program so that the tests can use it too.
 file(GLOB starters RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS pages/*.qml pages/pictures/*.png)
-set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Icons.qml qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(editor STATIC)
 qt_add_qml_module(editor
     URI Facet
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Facet
-    QML_FILES qml/Main.qml qml/MessageList.qml qml/NewFile.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
+    QML_FILES qml/Icons.qml qml/Main.qml qml/MessageList.qml qml/NewFile.qml qml/Pic.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
     SOURCES
         src/editor/completer.cpp src/editor/completer.h
         src/editor/file.cpp src/editor/file.h

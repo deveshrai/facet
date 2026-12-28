@@ -49,6 +49,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+        leftMargin: 6
         model: box.rows.length
         ScrollBar.vertical: ScrollBar {}
         delegate: Tool {
@@ -56,7 +57,6 @@ ColumnLayout {
             required property int index
             readonly property var entry: box.rows[index] ?? {}
             readonly property bool head: !!entry.head
-            x: 6
             width: ListView.view.width - 12
             implicitHeight: head ? (box.touch ? 44 : 32) : (box.touch ? 54 : 44)
             text: head ? entry.head : entry.name ?? ""
@@ -78,8 +78,16 @@ ColumnLayout {
                     color: Theme.faint
                     font.pixelSize: 16
                 }
+                Pic {
+                    id: pic
+                    x: row.head ? 16 : 22
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: row.head ? 18 : 22
+                    paths: row.head ? Icons.group(row.entry.head) : Icons.component(row.entry.name ?? "", row.entry.group ?? "")
+                    color: Icons.color(row.entry.head ?? row.entry.group ?? "")
+                }
                 Column {
-                    anchors { left: parent.left; leftMargin: 16; right: parent.right; verticalCenter: parent.verticalCenter }
+                    anchors { left: pic.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
                     Text {
                         width: parent.width
                         text: row.text

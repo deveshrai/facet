@@ -1,5 +1,18 @@
 # Facet's changes
 
+## 0.3.1
+
+**Easier to find your way**
+- Every group and every component in the toolbox has a picture of its own, and each group a color.
+- *Files* shows folders as folders, with the files inside them. Click one to close or open it. Before, a file in a folder was one long name.
+
+**Better on Android**, found on a foldable phone
+- The on-screen keyboard no longer opens by itself when Facet starts or a file is opened. Tap the text to write.
+- With the keyboard open, the list of messages left no room for the code. It's smaller then, and in a very low window it makes way altogether.
+- When the keyboard opens, the line you tapped stays in sight.
+- Suggestions stay inside the window when the preview opens beside it.
+- Closing the preview no longer adds "makeCurrent(): no EGLSurface" and two more to the messages. Those were Qt's own, not your page's.
+
 ## 0.3.0
 
 **What your page says while it runs**

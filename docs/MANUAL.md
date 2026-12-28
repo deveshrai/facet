@@ -103,7 +103,7 @@ That's how all of Facet works. The [first tutorial](tutorials/1-counter.md) make
 
 ![Facet's window with numbers on its parts](pictures/window.png)
 
-1. **The side,** with two tabs. *Files* lists the QML and JavaScript files of the folder. The dot marks the one in the preview.
+1. **The side,** with two tabs. *Files* lists the QML and JavaScript files of the folder, and the folders in it. The dot marks the one in the preview.
    *Components* is the [toolbox](#components). It's hidden when the window is narrower than 720 pixels.
 2. **Open files,** one tab each. **×** closes one. A **•** in its place means that it has changes that aren't saved.
 3. **The size of the preview:** *Phone*, *Tablet* or *Window*. See [Sizes and colors](#sizes-and-colors).
@@ -244,6 +244,8 @@ none of that name. It needs no project file and no build.
 folders, and those whose names begin with `build`, end in `.app`, or are `node_modules`. In a very large folder it stops after
 200 folders or 2,000 files.
 
+**Folders** come first, each with its files below it. A click closes one, another opens it again.
+
 **Pictures, sounds and other files** aren't listed, but your page can use them. Put them into the folder and write their names:
 `source: "photo.jpg"` is a file beside the QML file, `"pictures/photo.jpg"` one in a folder beside it.
 
@@ -353,7 +355,7 @@ Suggestions are for `.qml` files, not for JavaScript files.
 
 ## Components
 
-The toolbox has 100 components in 13 groups. A click writes one into your file.
+The toolbox has 100 components in 13 groups, each with a picture. A click writes one into your file.
 
 ![The toolbox, and a slider that was just inserted](pictures/toolbox.png)
 
@@ -1032,7 +1034,8 @@ both are beside the text.
 [tutorial 4](tutorials/4-recipe-book.md#7-the-back-button), it gets it first.
 
 **On-screen keyboards.** The list of suggestions stays above the keyboard and has larger rows. Tap one to take it. Corrections and capital letters at the beginning of a line are switched off, as far as the
-keyboard listens to that.
+keyboard listens to that. The keyboard opens when you tap the text, not when Facet starts or opens a file. While it's open, the
+[messages](#messages-from-your-page) take less room. If there's too little, they hide; *Messages* in the status line closes the keyboard and shows them.
 
 **With a real keyboard** all [keys](#keys) work, with Ctrl.
 

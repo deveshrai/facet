@@ -656,6 +656,68 @@ private slots:
         QVERIFY(!shown().contains("Slider"_L1) && shown().contains("Button"_L1)); // all of one at once
     }
 
+    void icons()
+    {
+        auto *icons = engine->singletonInstance<QObject *>("Facet", "Icons");
+        QVERIFY(icons);
+        const QVariantMap paths = icons->property("paths").value<QJSValue>().toVariant().toMap();
+        QSet<QString> seen;
+        for (const QVariant &v : work->toolbox()) {
+            const QVariantMap t = v.toMap();
+            for (const QString &name : {t["name"_L1].toString(), "== "_L1 + t["group"_L1].toString()}) {
+                QVERIFY2(paths.contains(name), qPrintable("No picture for "_L1 + name));
+                const QStringList p = paths[name].toStringList();
+                QCOMPARE(p.size(), 2);
+                QVERIFY2(!p.join(QString()).isEmpty() && !p.join(QString()).contains("NaN"_L1), qPrintable(name));
+                seen << name;
+            }
+        }
+        QStringList all;
+        for (const QString &name : std::as_const(seen))
+            all << paths[name].toStringList().join('|'_L1);
+        QCOMPARE(QSet<QString>(all.cbegin(), all.cend()).size(), all.size()); // each its own
+        for (auto i = paths.cbegin(); i != paths.cend(); ++i)
+            QVERIFY2(seen.contains(i.key()) || i.key() == "Item"_L1 || i.key().startsWith('.'_L1) || i.key().startsWith("folder"_L1), qPrintable(i.key()));
+    }
+
+    void folders()
+    {
+        const auto row = [this](const QString &t) {
+            QList<QQuickItem *> all{window->contentItem()};
+            for (qsizetype i = 0; i < all.size(); ++i) {
+                if (all[i]->isVisible() && all[i]->inherits("QQuickAbstractButton") && all[i]->property("text").toString() == t && all[i]->mapToScene({}).x() < 220)
+                    return all[i];
+                all += all[i]->childItems();
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        const auto click = [&](const QString &t) {
+            QQuickItem *i = row(t);
+            QVERIFY(i);
+            QTest::mouseClick(window, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+        };
+        QVERIFY(QDir(dir.path()).mkpath("pages/parts"_L1));
+        write("pages/One.qml"_L1, "import QtQuick\n\nItem {}\n");
+        write("pages/parts/Knob.qml"_L1, "import QtQuick\n\nItem {}\n");
+        write("pages/parts/sums.js"_L1, "function add(a, b) { return a + b }\n");
+        work->refresh();
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("pages/One.qml"_L1))));
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(dir.path())));
+        click(u"Files"_s);
+        QTRY_VERIFY(row(u"pages"_s) && row(u"parts"_s) && row(u"Knob.qml"_s) && row(u"sums.js"_s));
+        picture("i-1-folders"_L1);
+        click(u"parts"_s);
+        QTRY_VERIFY(!row(u"Knob.qml"_s) && row(u"One.qml"_s));
+        click(u"pages"_s);
+        QTRY_VERIFY(!row(u"parts"_s) && !row(u"One.qml"_s));
+        click(u"pages"_s);
+        QTRY_VERIFY(row(u"parts"_s) && !row(u"Knob.qml"_s)); // as it was left
+        click(u"parts"_s);
+        QTRY_VERIFY(row(u"Knob.qml"_s));
+        click(u"Knob.qml"_s);
+        QTRY_COMPARE(work->current()->path(), path("pages/parts/Knob.qml"_L1));
+    }
+
     void messages()
     {
         const auto status = [this] { return window->property("said").toString(); };

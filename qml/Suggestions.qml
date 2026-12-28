@@ -51,6 +51,11 @@ Popup {
         place()
         open()
     }
+    Connections { // the preview opens beside it, or the keyboard closes
+        target: popup.area
+        function onWidthChanged() { if (popup.opened) popup.place() }
+        function onHeightChanged() { if (popup.opened) popup.place() }
+    }
     function place() {
         const r = editor.mapToItem(area, editor.positionToRectangle(Math.min(from, editor.length)))
         const line = editor.cursorRectangle.height

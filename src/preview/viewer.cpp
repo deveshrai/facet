@@ -134,7 +134,8 @@ private:
         const bool wrong = type != QtDebugMsg && type != QtInfoMsg;
         const auto from = QUrl(QString::fromUtf8(c.file));
         if (from.scheme() != "file"_L1 && from.scheme() != "qrc"_L1) { // not by QML
-            if (wrong && !text.startsWith("Facet:"_L1))
+            const QLatin1StringView category(c.category);
+            if (wrong && !text.startsWith("Facet:"_L1) && !windowGone(text) && !category.startsWith("qt.qpa."_L1)) // about the system's windows and fonts
                 add({text, {}, 0, 1, true});
             return;
         }
@@ -142,6 +143,13 @@ private:
         if (QThread::isMainThread() && !text.startsWith(QLatin1StringView(c.file)) && (!m_engine || !m_engine->handle()->currentStackFrame))
             return;
         add({text, place(from), c.line, 1, wrong});
+    }
+    // Android takes the window away while Qt still draws: on Back, on Stop, when it goes to the
+    // background. Nothing the page has done.
+    static bool windowGone(const QString &text)
+    {
+        return text.startsWith("makeCurrent(): no EGLSurface"_L1) || text.startsWith("QRhiGles2: Failed to make context current"_L1)
+            || text == "Failed to start frame"_L1 || text.startsWith("This plugin does not support "_L1); // raise(), on Wayland
     }
     void add(Message m)
     {

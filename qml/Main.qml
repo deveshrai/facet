@@ -76,6 +76,9 @@ ApplicationWindow {
         editor.select(from, to)
         editor.forceActiveFocus()
     }
+    // While it's true, the text gets the focus without the on-screen keyboard: that comes with a
+    // tap, not with a file that was opened, nor when Facet starts.
+    property bool quiet: mobile
     // From the toolbox, at the cursor. The keyboard doesn't come up for it.
     function insertTool(index) {
         Qt.inputMethod.commit()
@@ -102,7 +105,13 @@ ApplicationWindow {
         id: work
         editor: editor.textDocument
         textSize: settings.textSize
-        onCurrentChanged: cursor => { editor.cursorPosition = Math.min(cursor, editor.length); editor.forceActiveFocus() }
+        onCurrentChanged: cursor => {
+            editor.cursorPosition = Math.min(cursor, editor.length)
+            const before = window.quiet
+            window.quiet = window.mobile
+            editor.forceActiveFocus()
+            window.quiet = before
+        }
         onCrashedAndBack: again.restart()
     }
     Timer { id: again; interval: 4000 }
@@ -120,7 +129,12 @@ ApplicationWindow {
         }
     }
 
-    onActiveChanged: if (active) work.refresh() // files may have changed while another program was in front
+    onActiveChanged: {
+        if (!active)
+            return
+        work.refresh() // files may have changed while another program was in front
+        Qt.callLater(() => { window.quiet = false })
+    }
     onClosing: close => {
         if (work.modified && !sure) {
             close.accepted = false
@@ -295,6 +309,7 @@ ApplicationWindow {
         }
 
         ColumnLayout {
+            id: middle
             spacing: 0
 
             // Open files, and what to do with the preview
@@ -414,6 +429,14 @@ ApplicationWindow {
                     id: scroll
                     anchors.fill: parent
                     clip: true
+                    // A keyboard that opens, or the messages, must not cover the line one is in.
+                    property real was: 0
+                    onHeightChanged: {
+                        const view = contentItem as Flickable, line = editor.cursorRectangle
+                        if (height < was && editor.activeFocus && line.y >= view.contentY && line.y < view.contentY + was)
+                            view.contentY = Math.max(view.contentY, line.y + 2 * line.height - height)
+                        was = height
+                    }
 
                     TextArea {
                         id: editor
@@ -425,6 +448,7 @@ ApplicationWindow {
                         wrapMode: TextEdit.NoWrap
                         textFormat: TextEdit.PlainText
                         persistentSelection: true
+                        activeFocusOnPress: !window.quiet
                         inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                         leftPadding: numbers.width + 22
                         topPadding: 8
@@ -496,8 +520,9 @@ ApplicationWindow {
             MessageList {
                 id: heard
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.round(Math.min(260, window.height * 0.35))
-                visible: messages.checked
+                // An on-screen keyboard leaves little: the code comes first.
+                Layout.preferredHeight: Math.round(Math.min(260, middle.height * 0.35))
+                visible: messages.checked && middle.height >= 260
                 messages: work.messages
                 touch: window.mobile
                 onPicked: row => {
@@ -540,9 +565,13 @@ ApplicationWindow {
                     id: count
                     anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                     height: window.mobile ? 40 : 28
-                    visible: work.messages.count > 0 && !messages.checked
+                    visible: work.messages.count > 0 && !heard.visible
                     text: qsTr("Messages: %1").arg(work.messages.count)
-                    onClicked: messages.checked = true
+                    onClicked: {
+                        messages.checked = true
+                        if (!heard.visible)
+                            Qt.inputMethod.hide()
+                    }
                 }
             }
         }
@@ -583,10 +612,35 @@ ApplicationWindow {
     component FileList: ColumnLayout {
         id: list
         signal picked()
+        property var closed: ({}) // folders whose files don't show
+        readonly property var rows: {
+            const top = { folders: {}, files: [] }
+            for (const n of work.names) {
+                const way = n.split("/")
+                let at = top
+                for (const f of way.slice(0, -1))
+                    at = at.folders[f] ?? (at.folders[f] = { folders: {}, files: [] })
+                at.files.push(way[way.length - 1])
+            }
+            const r = []
+            const add = (from, path, depth) => {
+                for (const f of Object.keys(from.folders).sort((a, b) => a.localeCompare(b))) {
+                    r.push({ name: f, path: path + f, depth: depth, folder: true })
+                    if (!closed[path + f])
+                        add(from.folders[f], path + f + "/", depth + 1)
+                }
+                for (const f of from.files)
+                    r.push({ name: f, path: path + f, depth: depth, folder: false })
+            }
+            add(top, "", 0)
+            return r
+        }
         spacing: 0
         RowLayout {
             Layout.margins: 6
             Layout.leftMargin: 14
+            spacing: 8
+            Pic { paths: Icons.paths["folder, open"]; color: Theme.accent }
             Label {
                 Layout.fillWidth: true
                 text: work.folder.split("/").pop()
@@ -601,22 +655,29 @@ ApplicationWindow {
             Layout.fillHeight: true
             clip: true
             leftMargin: 6
-            model: work.names
+            model: list.rows.length
             ScrollBar.vertical: ScrollBar {}
             delegate: Tool {
                 id: entry
-                required property string modelData
-                readonly property string path: work.folder + "/" + modelData
+                required property int index
+                readonly property var it: list.rows[index] ?? { name: "", path: "", depth: 0, folder: false }
+                readonly property string path: work.folder + "/" + it.path
                 width: ListView.view.width - 12
                 implicitHeight: window.mobile ? 44 : 32
-                text: modelData
-                checked: work.current?.path === path
+                leftPadding: 8 + 16 * Math.min(it.depth, 6)
+                text: it.name
+                checked: !it.folder && work.current?.path === path
                 contentItem: RowLayout {
+                    spacing: 8
+                    Pic {
+                        paths: !entry.it.folder ? Icons.file(entry.text) : Icons.paths[list.closed[entry.it.path] ? "folder" : "folder, open"]
+                        color: entry.it.folder ? Theme.accent : entry.text.endsWith(".qml") ? Icons.color("Buttons") : Icons.color("Text")
+                    }
                     Label {
                         Layout.fillWidth: true
                         text: entry.text
                         color: Theme.text
-                        elide: Text.ElideLeft
+                        elide: Text.ElideMiddle
                     }
                     Rectangle { // the one in the preview
                         visible: work.running && work.previewed === entry.path
@@ -624,7 +685,14 @@ ApplicationWindow {
                         color: Theme.accent
                     }
                 }
-                onClicked: { work.openName(modelData); list.picked() }
+                onClicked: {
+                    if (it.folder) {
+                        list.closed = Object.assign({}, list.closed, { [it.path]: !list.closed[it.path] })
+                        return
+                    }
+                    work.openName(it.path)
+                    list.picked()
+                }
             }
         }
     }
