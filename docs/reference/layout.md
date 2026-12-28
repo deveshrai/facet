@@ -280,7 +280,7 @@ Written in other objects, or asked there:
 | `Layout.minimumHeight` | real | Never lower than that. |
 | `Layout.maximumWidth` | real | Never more than that. |
 | `Layout.maximumHeight` | real | Never higher than that. |
-| `Layout.alignment` | choice | Where it is in its cell: `Qt.AlignHCenter`, `Qt.AlignRight | Qt.AlignVCenter`. Also `Qt.AlignLeft`, `Qt.AlignLeading`, `Qt.AlignRight`, `Qt.AlignTrailing`, `Qt.AlignJustify`, `Qt.AlignAbsolute`, `Qt.AlignTop`, `Qt.AlignBottom`, `Qt.AlignVCenter`, `Qt.AlignBaseline`, `Qt.AlignCenter`. |
+| `Layout.alignment` | choice | Where it is in its cell: `Qt.AlignHCenter`, `Qt.AlignRight \| Qt.AlignVCenter`. Also `Qt.AlignLeft`, `Qt.AlignLeading`, `Qt.AlignRight`, `Qt.AlignTrailing`, `Qt.AlignJustify`, `Qt.AlignAbsolute`, `Qt.AlignTop`, `Qt.AlignBottom`, `Qt.AlignVCenter`, `Qt.AlignBaseline`, `Qt.AlignCenter`. |
 | `Layout.margins` | real | Room around it. `Layout.topMargin` and so on for one side. |
 | `Layout.row` | int | Its row in a `GridLayout`, if you don't want the order in the file. |
 | `Layout.column` | int | Its column. |

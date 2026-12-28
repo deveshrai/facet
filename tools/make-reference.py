@@ -133,6 +133,7 @@ def members(name, key):
 def table(name, rows, attached=''):
     lines = []
     for (n, kind), (v, owner), text in rows:
+        text = text.replace('|', '\\|') # GitHub divides there, in code too
         if kind == 'p':
             t, ro = shown(v, name, owner), v.endswith('!')
             vs = values(v, name, owner)

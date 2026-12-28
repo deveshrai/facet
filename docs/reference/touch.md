@@ -38,7 +38,7 @@ Taps and clicks.
 | `longPressThreshold` | real | After how many seconds it counts as held. |
 | `gesturePolicy` | choice | What happens when the finger moves away. One of `TapHandler.DragThreshold`, `TapHandler.WithinBounds`, `TapHandler.ReleaseWithinBounds`, `TapHandler.DragWithinBounds`. |
 | `exclusiveSignals` | choice | Whether `singleTapped` waits to see that no second one comes. One of `TapHandler.NotExclusive`, `TapHandler.SingleTap`, `TapHandler.DoubleTap`. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `acceptedModifiers` | choice | Only with these keys held: `Qt.ControlModifier`. Also `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
 | `point` | HandlerPoint | Where: `point.position`. |
@@ -72,7 +72,7 @@ Pulling. It moves the item it's in, or with `target: null` only says how far.
 | `centroid` | HandlerPoint | Where the finger is: `centroid.position`. |
 | `minimumPointCount` | int | With how many fingers. |
 | `maximumPointCount` | int | With how many at most. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `acceptedModifiers` | choice | Only with these keys held: `Qt.ControlModifier`. Also `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
 
@@ -113,7 +113,7 @@ Two fingers: larger, smaller and turning.
 | `centroid` | HandlerPoint | Where the finger is: `centroid.position`. |
 | `minimumPointCount` | int | With how many fingers. |
 | `maximumPointCount` | int | With how many at most. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `acceptedModifiers` | choice | Only with these keys held: `Qt.ControlModifier`. Also `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
 
@@ -142,7 +142,7 @@ Whether the mouse is over it.
 | `hovered` | bool, read-only | Whether it is. |
 | `blocking` | bool | Whether items below don't notice then. |
 | `point` | HandlerPoint | Where: `point.position`. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `acceptedModifiers` | choice | Only with these keys held: `Qt.ControlModifier`. Also `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
 
@@ -174,7 +174,7 @@ The mouse wheel.
 | `rotation` | real | How far it was turned, in degrees. |
 | `rotationScale` | real | How much of that counts. |
 | `acceptedModifiers` | choice | Only with these keys held. One of `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.ControlModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `point` | HandlerPoint | Where: `point.position`. |
 | `onWheel` | signal (event) | It was turned. |
@@ -197,7 +197,7 @@ Follows a finger without taking it from others. For effects where it touches.
 |---|---|---|
 | `point` | HandlerPoint | Where: `point.position`. |
 | `translation` | vector2d | How far it has moved. |
-| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton | Qt.RightButton`. |
+| `acceptedButtons` | choice | Which mouse buttons: `Qt.LeftButton \| Qt.RightButton`. |
 | `acceptedDevices` | choice | Touch, mouse or pen. One of `InputDevice.Unknown`, `InputDevice.Mouse`, `InputDevice.TouchScreen`, `InputDevice.TouchPad`, `InputDevice.Puck`, `InputDevice.Stylus`, `InputDevice.Airbrush`, `InputDevice.Keyboard`, `InputDevice.AllDevices`. |
 | `acceptedModifiers` | choice | Only with these keys held: `Qt.ControlModifier`. Also `Qt.NoModifier`, `Qt.ShiftModifier`, `Qt.AltModifier`, `Qt.MetaModifier`, `Qt.KeypadModifier`, `Qt.GroupSwitchModifier`, `Qt.KeyboardModifierMask`. |
 

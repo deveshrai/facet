@@ -121,6 +121,15 @@ for doc in sorted(root.glob('docs/**/*.md')):
                 (out / n).parent.mkdir(parents=True, exist_ok=True)
                 if not (out / n).exists() or (out / n).read_text() != t: (out / n).write_text(t)
 
+# On GitHub a | in code divides a table's row, too
+for doc in list(root.glob('docs/**/*.md')) + [root / 'README.md']:
+    cells = None
+    for n, l in enumerate(doc.read_text().split('\n'), 1):
+        if not l.startswith('|'): cells = None; continue
+        k = len(re.findall(r'(?<!\\)\|', l))
+        if cells and k != cells: wrong.append(f'{doc.relative_to(root)}:{n}: another number of cells')
+        cells = cells or k
+
 # A required property isn't given to a component that is tried by itself
 (work / 'jobs.json').write_text(json.dumps([j for j in jobs if not (j.get('part') and re.search(r'required property', pathlib.Path(j['file']).read_text()))]))
 r = subprocess.run([program, str(work / 'jobs.json')]).returncode

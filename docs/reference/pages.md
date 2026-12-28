@@ -409,7 +409,7 @@ A `Popup` with a title and buttons.
 | Name | Kind | What it is |
 |---|---|---|
 | `title` | string | Its title. |
-| `standardButtons` | choice | The buttons: `Dialog.Ok | Dialog.Cancel`. |
+| `standardButtons` | choice | The buttons: `Dialog.Ok \| Dialog.Cancel`. |
 | `header` | Item | Its title bar. |
 | `footer` | Item | Its bar of buttons. |
 | `result` | int | Whether it was accepted or rejected. |
@@ -768,7 +768,7 @@ The system's window for a message or a question.
 | `text` | string | What it says. |
 | `informativeText` | string | More, in small print. |
 | `detailedText` | string | Even more, when asked for. |
-| `buttons` | choice | The buttons: `MessageDialog.Yes | MessageDialog.No`. |
+| `buttons` | choice | The buttons: `MessageDialog.Yes \| MessageDialog.No`. |
 | `title` | string | What its title bar says. |
 | `visible` | bool | Whether it's open. |
 | `result` | int | Whether something was chosen. |
