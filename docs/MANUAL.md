@@ -252,6 +252,11 @@ folders, and those whose names begin with `build`, end in `.app`, or are `node_m
 **Saving.** *Save* writes the file in front of you, *Save All* all that have changes. The preview doesn't need it: it shows what's in the
 editor. If you close a file or Facet with changes, it asks first.
 
+**Drafts.** Until you save, Facet keeps your changes in a private folder of its own as well. If it's ended before you save, by Android while it's in
+the background, by a crash or an empty battery, the next start opens those files with your changes in them, and the line at the bottom names them. They are
+still not saved: look at them, then save, or choose *Undo* to go back to what's in the file. What you typed in the very last half second may be missing.
+A draft goes when you save the file, or close it without saving.
+
 **Files changed elsewhere,** for example by git or another editor:
 
 - If you haven't changed the file in Facet, it takes the new version, also in the preview.
@@ -554,7 +559,7 @@ The preview is a program of its own. Whatever happens to it, the editor and your
 - **It crashes.** Facet starts it again, where it was. If that happens three times in a row, it waits for your next change.
 - **It hangs,** in a loop that never ends for example. Correct the text and choose *Start Again*. If you preview another file, Facet waits for three seconds and then takes a new preview
   by itself.
-- **Facet itself crashes** or is ended by force. The preview closes with it. Changes that weren't saved are lost, so save now and then.
+- **Facet itself crashes** or is ended by force. The preview closes with it. The next time, your changes are there again; see [Drafts](#files-and-folders).
 
 ## What it can't show
 
@@ -1280,10 +1285,10 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 
 ## What Facet does with your data
 
-- **Your files stay where they are.** Facet writes only when you save, or make a new page.
+- **Your files stay where they are.** Facet writes into them only when you save, or make a new page. Until then your changes are in [drafts](#files-and-folders) in Facet's own folder.
 - **It sends nothing.** There's no account, and it doesn't count what you do or look for updates. Only your own pages use the network, if you've written that. *Manual* opens this page in your browser.
 - **It remembers** the last file, the sizes and colors you chose, and the size of the text.
-- **On a Mac** these are in `~/Library/Preferences/com.facet.Facet.plist`, and the sample is in `~/Library/Application Support/Facet`. What your previews keep with `Settings` is in
+- **On a Mac** these are in `~/Library/Preferences/com.facet.Facet.plist`, and the sample and the drafts are in `~/Library/Application Support/Facet`. What your previews keep with `Settings` is in
   `~/Library/Preferences/io.github.deveshrai.facet.Facet.plist`. You can delete all three. On Android they go with the app.
 
 Facet is free software under the [GPL](../LICENSE), version 3 or later. The samples, the starter pages and the components of the toolbox are under the

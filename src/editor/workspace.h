@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "drafts.h"
 #include "file.h"
 #include "messages.h"
 #include "session.h"
@@ -38,6 +39,7 @@ class Workspace : public QObject
     Q_PROPERTY(qreal textSize READ textSize WRITE setTextSize NOTIFY fontChanged) // more or less than the usual
 public:
     explicit Workspace(QObject *parent = nullptr);
+    ~Workspace() override;
 
     QQuickTextDocument *editor() const { return m_editor; }
     void setEditor(QQuickTextDocument *e);
@@ -73,6 +75,11 @@ public:
     Q_INVOKABLE void close(File *f); // whatever isn't saved is lost: ask first
     Q_INVOKABLE bool save(File *f);
     Q_INVOKABLE bool saveAll();
+
+    // Opens the files with changes that weren't saved when Facet was ended, and shows the one that was
+    // written in last. Returns their names.
+    Q_INVOKABLE QStringList restore();
+    Q_INVOKABLE void discard(); // the changes in all files, as Facet closes
 
     Q_INVOKABLE void preview(File *f, const QRect &geometry); // null: the same one again
     Q_INVOKABLE void refresh() { m_session.refresh(); }
@@ -113,7 +120,8 @@ signals:
     void fontChanged();
 
 private:
-    File *openFile(const QString &path);
+    File *openFile(const QString &path, const Draft *draft = nullptr);
+    void keepDrafts();
     void setFolder(const QString &path);
     void list();
     void leaveOthers();
@@ -131,6 +139,10 @@ private:
     QPointer<File> m_current;
     QHash<QString, std::pair<QDateTime, QString>> m_texts; // of components that aren't open
     QFileSystemWatcher m_watcher;
+    Drafts m_drafts;
+    QSet<File *> m_edited; // since the drafts were written
+    QTimer m_keep;
+    bool m_discarded = false;
     Messages m_messages;
     Session m_session;
 };

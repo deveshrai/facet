@@ -115,17 +115,27 @@ ApplicationWindow {
         onCrashedAndBack: again.restart()
     }
     Timer { id: again; interval: 4000 }
+    Timer { id: back; property string names; interval: 10000 }
 
     Component.onCompleted: {
         look()
         const given = Application.arguments.slice(1).find(a => !a.startsWith("-"))
-        if (given)
-            start(work.url(given))
-        else if (settings.last && work.open(settings.last))
-            preview(work.current)
-        if (!work.current) {
+        if (given) {
+            if (work.open(work.url(given)))
+                settings.last = work.url(given)
+        } else if (settings.last) {
+            work.open(settings.last)
+        }
+        const first = work.current
+        const names = work.restore()
+        if (!work.current)
             work.openSample()
-            preview(work.current)
+        if (given && first)
+            work.show(first)
+        preview(first ?? work.current)
+        if (names.length) {
+            back.names = names.join(", ")
+            back.restart()
         }
     }
 
@@ -158,6 +168,7 @@ ApplicationWindow {
             if (file) {
                 work.close(file)
             } else {
+                work.discard() // what is saved has nothing to discard
                 window.sure = true
                 window.close()
             }
@@ -554,6 +565,7 @@ ApplicationWindow {
                     color: work.problem || status.trouble ? Theme.text : Theme.faint
                     text: work.problem ? (work.problemLine ? qsTr("%1, line %2: %3").arg(work.problemName).arg(work.problemLine).arg(work.problem) : work.problem)
                         : again.running ? qsTr("The preview crashed and is back.")
+                        : back.running ? qsTr("Your changes from last time are back, not saved yet: %1").arg(back.names)
                         : status.trouble ? qsTr("%1, line %2: %3").arg(work.messages.troubleName).arg(work.messages.troubleLine).arg(work.messages.trouble)
                         : work.hidden ? qsTr("%1 is in the preview, which is out of sight.").arg(work.previewed.split("/").pop())
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())

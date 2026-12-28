@@ -5,6 +5,7 @@
 
 #include <QDirIterator>
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -14,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextCursor>
 #include <QTextDocument>
 
 using namespace Qt::StringLiterals;
@@ -334,6 +336,124 @@ private slots:
         for (int i = 0; i < all.size(); ++i)
             QTest::newRow(qPrintable(all[i].toMap()["name"_L1].toString())) << i;
     }
+    void drafts()
+    {
+        const QDir kept(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/Drafts"_L1);
+        QDir(kept).removeRecursively();
+        const auto count = [&kept] { return kept.exists() ? kept.entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() : 0; };
+        QTemporaryDir temporary;
+        const QDir dir(QFileInfo(temporary.path()).canonicalFilePath());
+        const auto write = [&dir](const QString &name, const QByteArray &t) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(t) == t.size());
+        };
+        const auto read = [&dir](const QString &name) {
+            QFile f(dir.filePath(name));
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const auto type = [](Workspace &w, const QString &t) { QTextCursor(w.current()->text()).insertText(t); };
+        const QStringList both{u"A.qml"_s, u"B.qml"_s};
+        write(u"A.qml"_s, "import QtQuick\r\nItem {}\r\n");
+        write(u"B.qml"_s, "import QtQuick\nText { text: \"\u00a0ü\u2028\" }\n");
+        write(u"C.qml"_s, "import QtQuick\nItem {}\n");
+
+        auto w = std::make_unique<Workspace>();
+        QVERIFY(w->open(QUrl::fromLocalFile(dir.path())));
+        QCOMPARE(w->restore(), QStringList());
+        QCOMPARE(count(), 0); // nothing is written without a need
+        w->openName(u"A.qml"_s);
+        type(*w, u"// one\n"_s);
+        QTRY_COMPARE(count(), 1);
+        QTest::qWait(20);
+        w->openName(u"B.qml"_s);
+        type(*w, u"// two\n"_s);
+        w->rememberCursor(5);
+        const QString a = w->files()[0]->plain(), b = w->current()->plain();
+
+        { // Another Facet at the same time leaves them alone
+            Workspace other;
+            QCOMPARE(other.restore(), QStringList());
+        }
+        w.reset(); // ended, just after the last key
+        QCOMPARE(read(u"A.qml"_s), "import QtQuick\r\nItem {}\r\n"_ba);
+
+        w = std::make_unique<Workspace>();
+        QCOMPARE(w->restore(), both);
+        QCOMPARE(count(), 1); // now they're this one's
+        QCOMPARE(w->folder(), dir.path());
+        QCOMPARE(w->current()->name(), "B.qml"_L1); // written in last
+        QCOMPARE(w->current()->cursor, 5);
+        QCOMPARE(w->current()->plain(), b);
+        QVERIFY(w->current()->modified());
+        QCOMPARE(w->files()[0]->plain(), a);
+        QTextCursor at(w->current()->text());
+        at.movePosition(QTextCursor::End);
+        w->current()->text()->undo(&at); // leads to what's in the file
+        QVERIFY(!w->current()->modified());
+        QCOMPARE(w->current()->plain(), QString::fromUtf8(read(u"B.qml"_s)));
+        QCOMPARE(at.position(), 0); // and to the place
+        w.reset();
+
+        // Both had changed since: here, and by another program
+        write(u"A.qml"_s, "import QtQuick\r\nRectangle {}\r\n");
+        w = std::make_unique<Workspace>();
+        QVERIFY(w->open(QUrl::fromLocalFile(dir.filePath(u"A.qml"_s)))); // it's open already, as it is on the disk
+        QCOMPARE(w->restore(), QStringList(u"A.qml"_s));
+        QCOMPARE(w->files().size(), 1);
+        QCOMPARE(w->current()->plain(), a);
+        w.reset(); // and that isn't forgotten the next time either
+        w = std::make_unique<Workspace>();
+        QCOMPARE(w->restore(), QStringList(u"A.qml"_s));
+        QVERIFY(!w->save(w->current()));
+        QVERIFY(w->problem().contains("another program"_L1));
+        QCOMPARE(read(u"A.qml"_s), "import QtQuick\r\nRectangle {}\r\n"_ba);
+        QVERIFY(w->save(w->current()));
+        QCOMPARE(read(u"A.qml"_s), "// one\r\nimport QtQuick\r\nItem {}\r\n"_ba);
+        w.reset();
+        QCOMPARE(count(), 0); // saved: no draft
+
+        // The file has gone, and the program was killed: its lock is still there
+        w = std::make_unique<Workspace>();
+        QVERIFY(w->open(QUrl::fromLocalFile(dir.filePath(u"C.qml"_s))));
+        type(*w, u"// three\n"_s);
+        QTRY_COMPARE(count(), 1);
+        QTest::qWait(20);
+        QProcess ended;
+        ended.start(u"/bin/sh"_s, {u"-c"_s, u"exit"_s});
+        QVERIFY(ended.waitForStarted());
+        const QByteArray pid = QByteArray::number(ended.processId());
+        ended.waitForFinished();
+        const QString mine = kept.filePath(kept.entryList(QDir::Dirs | QDir::NoDotAndDotDot).constFirst()), dead = kept.filePath(u"dead"_s);
+        QVERIFY(QDir().mkpath(dead));
+        for (const QString &f : QDir(mine).entryList(QDir::Files))
+            QVERIFY(QFile::copy(mine + '/'_L1 + f, dead + '/'_L1 + f));
+        QFile lock(dead + "/lock"_L1);
+        QVERIFY(lock.open(QIODevice::ReadWrite));
+        const QByteArray l = lock.readAll();
+        QVERIFY(l.startsWith(QByteArray::number(QCoreApplication::applicationPid()) + '\n'));
+        lock.resize(0);
+        lock.write(pid + l.sliced(l.indexOf('\n')));
+        lock.close();
+        w->discard();
+        w.reset();
+        QCOMPARE(count(), 1); // only the killed one's
+        QVERIFY(QFile::remove(dir.filePath(u"C.qml"_s)));
+        w = std::make_unique<Workspace>();
+        QCOMPARE(w->restore(), QStringList(u"C.qml"_s));
+        QVERIFY(w->current()->modified());
+        QVERIFY(w->save(w->current()));
+        QCOMPARE(read(u"C.qml"_s), "// three\nimport QtQuick\nItem {}\n"_ba);
+
+        // Closing without saving
+        type(*w, u"// four\n"_s);
+        QTest::qWait(600);
+        w->close(w->current());
+        w.reset();
+        QCOMPARE(count(), 0);
+        w = std::make_unique<Workspace>();
+        QCOMPARE(w->restore(), QStringList());
+    }
+
     void pages()
     {
         QFETCH(int, index);

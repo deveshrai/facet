@@ -1,5 +1,13 @@
 # Facet's changes
 
+## 0.3.2
+
+**What you haven't saved is kept**
+- If Facet is ended before you save, your changes are there again the next time, still as changes that aren't saved. On Android that
+  happens without a word when the system needs memory for another app. It helps after a crash and an empty battery, too.
+- *Undo* takes you back to what's in the file. If another program has changed the file meanwhile, Facet says so before it replaces that.
+- Your files stay as they are until you save. The drafts are in a private folder of Facet's own, and go when you save, or close without saving.
+
 ## 0.3.1
 
 **Easier to find your way**

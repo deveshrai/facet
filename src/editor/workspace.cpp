@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextBlock>
@@ -32,6 +33,14 @@ Workspace::Workspace(QObject *parent) : QObject(parent), m_session(program())
     connect(&m_session, &Session::crashedAndBack, this, &Workspace::crashedAndBack);
     connect(&m_session, &Session::said, &m_messages, &Messages::add);
     connect(&m_session, &Session::silent, &m_messages, &Messages::clear);
+    m_keep.setSingleShot(true);
+    m_keep.setInterval(500);
+    connect(&m_keep, &QTimer::timeout, this, &Workspace::keepDrafts);
+    // Android may end it any time once it's in the background, without a word.
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
+        if (s != Qt::ApplicationActive)
+            keepDrafts();
+    });
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &Workspace::list);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
         // Another program saved it. What isn't saved here stays as it is.
@@ -43,6 +52,45 @@ Workspace::Workspace(QObject *parent) : QObject(parent), m_session(program())
                     f->lookAtDisk();
         });
     });
+}
+
+Workspace::~Workspace() { keepDrafts(); }
+
+void Workspace::keepDrafts()
+{
+    m_keep.stop();
+    const QSet<File *> edited = std::exchange(m_edited, {});
+    if (m_discarded)
+        return;
+    for (File *f : edited) {
+        if (!f->modified())
+            m_drafts.remove(f->path());
+        else if (!m_drafts.write(f->draft()))
+            m_edited << f; // with the next change, perhaps
+    }
+}
+
+QStringList Workspace::restore()
+{
+    QStringList names;
+    const QList<Draft> left = m_drafts.left(mobile());
+    for (const Draft &d : left) {
+        if (m_folder.isEmpty())
+            setFolder(QFileInfo(d.path).path());
+        if (const File *f = openFile(d.path, &d); f && f->modified())
+            names << f->name();
+    }
+    keepDrafts(); // as its own, before the others go
+    if (m_edited.isEmpty())
+        m_drafts.forgetLeft();
+    return names;
+}
+
+void Workspace::discard()
+{
+    m_discarded = true;
+    for (File *f : std::as_const(m_files))
+        m_drafts.remove(f->path());
 }
 
 QFont Workspace::font() const
@@ -220,24 +268,43 @@ void Workspace::list()
 
 void Workspace::openName(const QString &name) { openFile(m_folder + '/' + name); }
 
-File *Workspace::openFile(const QString &path)
+File *Workspace::openFile(const QString &path, const Draft *draft)
 {
     for (File *f : std::as_const(m_files)) {
         if (f->path() == path) {
             setProblem({});
+            if (draft && !f->modified() && f->restore(*draft)) {
+                m_session.setText(path, f->plain());
+                if (f == m_current)
+                    emit currentChanged(f->cursor);
+            }
             show(f);
             return f;
         }
     }
     auto *f = new File(path, this);
     f->text()->setDefaultFont(font());
-    if (!f->load()) {
+    if (draft) {
+        if (!f->restore(*draft)) {
+            delete f; // it was saved after all
+            return nullptr;
+        }
+    } else if (!f->load()) {
         setProblem(tr("Can't open %1: %2").arg(f->name(), f->error()));
         delete f;
         return nullptr;
     }
     setProblem({});
+    const auto keep = [this, f] {
+        m_edited << f;
+        if (!m_keep.isActive()) // not only when the typing pauses
+            m_keep.start();
+    };
     connect(f, &File::modifiedChanged, this, &Workspace::modifiedChanged);
+    connect(f, &File::modifiedChanged, this, keep);
+    connect(f, &File::edited, this, keep);
+    if (draft)
+        keep();
     connect(f, &File::changed, this, [this, f] { m_session.setText(f->path(), f->plain()); });
     m_watcher.addPath(path);
     m_files << f;
@@ -272,6 +339,8 @@ void Workspace::close(File *f)
     m_files.removeAt(i);
     m_watcher.removePath(f->path());
     m_session.forget(f->path());
+    m_edited.remove(f);
+    m_drafts.remove(f->path());
     f->disconnect(this); // it may have a last word about its text waiting
     f->deleteLater();
     emit filesChanged();

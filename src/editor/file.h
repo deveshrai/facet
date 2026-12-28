@@ -7,6 +7,7 @@
 #include <qqmlregistration.h>
 
 class Highlighter;
+struct Draft;
 
 // One open file: its text with its own undo history, and where the cursor was.
 class File : public QObject
@@ -26,6 +27,10 @@ public:
     bool load();
     // Not over what another program has saved since, unless asked a second time.
     bool save();
+    Draft draft() const;
+    // The changes of last time, on top of what the file holds now, if there still is one. False if
+    // it holds the same.
+    bool restore(const Draft &d);
     void lookAtDisk(); // something happened to the file
     QString error() const { return m_error; }
 
@@ -44,6 +49,7 @@ signals:
     void modifiedChanged();
     void undoChanged();
     void changed(); // a moment after the typing pauses
+    void edited(); // at once
 
 private:
     const QString m_path;

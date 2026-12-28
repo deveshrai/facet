@@ -159,6 +159,7 @@ int main(int argc, char *argv[])
     QStandardPaths::setTestModeEnabled(true);
     QCoreApplication::setApplicationName("FacetShots");
     QCoreApplication::setOrganizationName("FacetTest");
+    QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/Drafts"_L1).removeRecursively(); // of the last time
     qputenv("FACET_VIEWER", FACET_PROGRAM);
     const QDir samples(app.arguments().at(1));
     to = QDir(app.arguments().at(2)).absolutePath();

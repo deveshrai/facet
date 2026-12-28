@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.3.1 LANGUAGES CXX)
+project(Facet VERSION 0.3.2 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -35,6 +35,7 @@ qt_add_qml_module(editor
     QML_FILES qml/Icons.qml qml/Main.qml qml/MessageList.qml qml/NewFile.qml qml/Pic.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
     SOURCES
         src/editor/completer.cpp src/editor/completer.h
+        src/editor/drafts.cpp src/editor/drafts.h
         src/editor/file.cpp src/editor/file.h
         src/editor/highlighter.cpp src/editor/highlighter.h
         src/editor/messages.cpp src/editor/messages.h

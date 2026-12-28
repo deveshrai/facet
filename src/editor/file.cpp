@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "file.h"
+#include "drafts.h"
 #include "highlighter.h"
 
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QStringDecoder>
+#include <QTextCursor>
 
 File::File(const QString &path, QObject *parent)
     : QObject(parent), m_path(path), m_highlighter(new Highlighter(&m_text))
@@ -15,8 +18,10 @@ File::File(const QString &path, QObject *parent)
     m_pause.setInterval(80);
     connect(&m_pause, &QTimer::timeout, this, &File::changed);
     connect(&m_text, &QTextDocument::contentsChange, this, [this](int, int removed, int added) {
-        if (!m_loading && (removed || added)) // colors change nothing
+        if (!m_loading && (removed || added)) { // colors change nothing
             m_pause.start();
+            emit edited();
+        }
     });
     connect(&m_text, &QTextDocument::modificationChanged, this, &File::modifiedChanged);
     connect(&m_text, &QTextDocument::undoAvailable, this, &File::undoChanged);
@@ -94,6 +99,39 @@ bool File::save()
     m_disk = b;
     m_warned = false;
     m_text.setModified(false);
+    return true;
+}
+
+static QByteArray hash(const QByteArray &b) { return QCryptographicHash::hash(b, QCryptographicHash::Sha256).toHex(); }
+
+Draft File::draft() const { return {m_path, plain(), hash(m_disk), cursor, m_windows, m_mark}; }
+
+bool File::restore(const Draft &d)
+{
+    if (load()) {
+        if (plain() == d.text)
+            return false;
+        if (hash(m_disk) != d.base)
+            m_disk.clear(); // another program has changed it since. save() finds that out, and says so
+    } else {
+        m_windows = d.windows;
+        m_mark = d.mark;
+    }
+    // As one step, so that Undo leads back to what the file holds, and only where it differs, so that
+    // it doesn't lead to the end of the text.
+    const QString now = plain();
+    const qsizetype most = qMin(now.size(), d.text.size());
+    qsizetype same = 0, end = 0;
+    while (same < most && now[same] == d.text[same])
+        ++same;
+    while (end < most - same && now[now.size() - 1 - end] == d.text[d.text.size() - 1 - end])
+        ++end;
+    QTextCursor c(&m_text);
+    c.setPosition(int(same));
+    c.setPosition(int(now.size() - end), QTextCursor::KeepAnchor);
+    c.insertText(d.text.sliced(same, d.text.size() - end - same));
+    m_text.setModified(true);
+    cursor = qBound(0, d.cursor, int(d.text.size()));
     return true;
 }
 
