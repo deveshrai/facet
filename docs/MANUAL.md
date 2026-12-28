@@ -1069,7 +1069,8 @@ Changes you haven't saved go in as you see them. If something may not work in th
 - **Singletons** are declared. **Two components with the same name** in different folders work, too.
 - **It's yours.** There's no condition on what Facet writes there; put it under any license.
 
-**To build it,** open `CMakeLists.txt` in Quarry or Qt Creator and press the green arrow. On Android, export into a folder that Quarry can open, such as `Documents`.
+**To build it,** open `CMakeLists.txt` in Quarry or Qt Creator with *File › Open File or Project…*, choose *Configure Project*, and press the green arrow. The first time takes
+a minute or so on a phone. If Quarry says that no device is connected, choose *Connect This Device* there. On Android, export into a folder that Quarry can open, such as `Documents`.
 
 **To go on designing,** press *Open in Facet* when it's done, or open the project's folder `qml`. The project has copies: what you change in the old folder doesn't reach it. When you
 add a file, add it to `QML_FILES` in `CMakeLists.txt` as well; Facet doesn't do that.

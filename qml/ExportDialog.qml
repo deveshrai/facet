@@ -152,8 +152,8 @@ Popup {
                 visible: popup.done !== ""
                 wrapMode: Text.Wrap
                 color: Theme.text
-                text: popup.work.mobile ? qsTr("Open its CMakeLists.txt in Quarry and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
-                                        : qsTr("Open its CMakeLists.txt in Qt Creator and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
+                text: popup.work.mobile ? qsTr("Open its CMakeLists.txt in Quarry, choose Configure Project, and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
+                                        : qsTr("Open its CMakeLists.txt in Qt Creator, choose Configure Project, and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
             }
             RowLayout {
                 Layout.fillWidth: true

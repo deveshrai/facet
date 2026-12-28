@@ -444,7 +444,7 @@ QString Exporter::write(const Plan &p, const QString &page, const QString &where
              .arg(organization.size() > 2 ? organization[1] : organization[0], quoted(title), load).toUtf8());
     put(u".gitignore"_s, "build*/\nCMakeLists.txt.user*\n.qtcreator/\n.DS_Store\n"_ba);
     put(u"README.md"_s, tr("# %1\n\nA Qt project, exported from [Facet](https://github.com/deveshrai/facet).\n\n"
-        "- **To build it,** open `CMakeLists.txt` in Qt Creator, or in [Quarry](https://github.com/deveshrai/quarry) on Android, and press the green arrow.\n"
+        "- **To build it,** open `CMakeLists.txt` in Qt Creator, or in [Quarry](https://github.com/deveshrai/quarry) on Android, choose *Configure Project*, and press the green arrow.\n"
         "- **To go on designing,** open the folder `qml` in Facet. Both programs notice when the other one saves.\n"
         "- **A new QML file** has to be added to `QML_FILES` in `CMakeLists.txt`, other new files to `RESOURCES`.\n").arg(title).toUtf8());
     return wrong;
