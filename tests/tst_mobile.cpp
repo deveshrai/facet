@@ -155,8 +155,19 @@ private slots:
     {
         QVERIFY(tap("Preview"));
         QTRY_VERIFY_WITH_TIMEOUT(work->session()->state() == Session::Running, 15000);
+        // What the page says stays to be read when it's gone, as after Back
+        emit work->session()->said({{"added"_L1, work->current()->path(), 12, 3, false},
+                                    {"TypeError: Cannot read property 'count' of undefined, which is long enough for two lines here"_L1, work->current()->path(), 20, 1, true}});
+        picture("m-phone-status"_L1);
+        QVERIFY(tap("Messages: 2"));
+        picture("m-phone-messages"_L1);
         QVERIFY(tap("Stop"));
         QTRY_VERIFY(!work->running());
+        QCOMPARE(work->messages()->count(), 2);
+        QVERIFY(tap("Clear"));
+        QCOMPARE(work->messages()->count(), 0);
+        QVERIFY(tap("Close"));
+        QVERIFY(!withText("Close"));
     }
 
     void tablet()

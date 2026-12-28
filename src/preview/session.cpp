@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QRegularExpression>
@@ -65,6 +66,7 @@ Session::Session(const QString &program, QObject *parent)
         if (++m_crashes < 3) {
             if (m_crashes == 2)
                 m_kept = {}; // perhaps that's what it can't take
+            m_lastWords = true;
             m_restart.start(); // where it was, and hopefully for longer
             emit crashedAndBack();
         } else {
@@ -117,6 +119,8 @@ void Session::show(const QString &file, const QRect &geometry, bool again)
     m_geometry = geometry;
     m_kept = {};
     m_crashes = 0;
+    m_lastWords = false;
+    emit silent();
     if (m_state != Running || !m_viewer || !m_link || !m_link->isConnected() || again) {
         restart();
         return;
@@ -340,6 +344,8 @@ void Session::fromViewer(const QJsonObject &o)
         sendLook(true); // before it shows anything
     } else if (what == "loaded"_L1) {
         m_loaded = true;
+        if (!std::exchange(m_lastWords, false))
+            emit silent();
         setState(Running);
         m_fromViewer.clear();
         check();
@@ -356,6 +362,12 @@ void Session::fromViewer(const QJsonObject &o)
         emit stateChanged();
     } else if (what == "stacked"_L1) {
         m_link->apply();
+        emit silent();
+    } else if (what == "said"_L1) {
+        QList<Message> all;
+        for (const QJsonValue &v : o["all"_L1].toArray())
+            all << Message::fromJson(v.toObject());
+        emit said(all);
     } else if (what == "state"_L1) {
         m_kept = o["values"_L1].toObject();
     } else if (what == "answer"_L1) {

@@ -30,6 +30,8 @@ Workspace::Workspace(QObject *parent) : QObject(parent), m_session(program())
     connect(&m_session, &Session::stateChanged, this, &Workspace::runningChanged);
     connect(&m_session, &Session::problemChanged, this, [this] { markProblem(); emit problemChanged(); });
     connect(&m_session, &Session::crashedAndBack, this, &Workspace::crashedAndBack);
+    connect(&m_session, &Session::said, &m_messages, &Messages::add);
+    connect(&m_session, &Session::silent, &m_messages, &Messages::clear);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &Workspace::list);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
         // Another program saved it. What isn't saved here stays as it is.
@@ -305,10 +307,19 @@ void Workspace::preview(File *f, const QRect &geometry)
 
 void Workspace::look(int width, int height, int scheme) { m_session.setLook({width, height}, Session::Scheme(scheme)); }
 
+// What can't be shown comes first, then what went wrong in what is shown.
 int Workspace::goToProblem()
 {
-    const int line = m_session.problemLine();
-    if (line == 0 || !openFile(m_session.problemFile()))
+    if (m_session.problemLine() > 0)
+        return goTo(m_session.problemFile(), m_session.problemLine());
+    return goTo(m_messages.newestMistake().file, m_messages.troubleLine());
+}
+
+int Workspace::goToMessage(int row) { return goTo(m_messages.at(row).file, m_messages.at(row).line); }
+
+int Workspace::goTo(const QString &path, int line)
+{
+    if (line <= 0 || !QFileInfo(path).isFile() || !openFile(path))
         return -1;
     const QTextBlock b = m_current->text()->findBlockByNumber(line - 1);
     return b.isValid() ? b.position() + int(b.text().size() - b.text().trimmed().size()) : 0;

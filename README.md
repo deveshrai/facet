@@ -30,6 +30,7 @@ its own: you don't need Quarry to use it.
   CMake and no build: open the folder with the QML files.
 - **Phone, tablet or window**, in light or dark.
 - **Mistakes** are marked in the text, and the preview goes on with the last version that worked.
+- **What the page says while it runs:** errors and `console.log`, with a click to the line.
 - **A preview that crashes** comes back where it was, and leaves the editor alone. It has a process of its own.
 - Tabs, undo for each file, find, comments, indenting, and files changed by other programs.
 

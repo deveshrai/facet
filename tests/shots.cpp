@@ -238,6 +238,56 @@ int main(int argc, char *argv[])
     save("mistake"_L1, {editor()});
     work->close(work->current());
 
+    // What a page says while it runs
+    QDir(dir.path()).mkdir("Cart"_L1);
+    QFile cart(dir.filePath("Cart/Cart.qml"_L1));
+    if (!cart.open(QIODevice::WriteOnly))
+        qFatal("No file to write to");
+    cart.write(R"(import QtQuick
+import QtQuick.Controls.Material
+
+Rectangle {
+    id: page
+    property var things: ["Tea", "Bread"]
+    width: 390
+    height: 844
+    Material.accent: Material.Teal
+
+    function add(thing) {
+        things = [...things, thing]
+        console.log("in the cart:", things.join(", "))
+        total.text = things.lenght.toFixed()
+    }
+
+    Column {
+        anchors.centerIn: parent
+        spacing: 16
+
+        Label {
+            id: total
+            text: page.things.length
+            font.pixelSize: 64
+        }
+        Button {
+            text: "Add apples"
+            highlighted: true
+            onClicked: page.add("Apples")
+        }
+    }
+}
+)");
+    cart.close();
+    window->resize(900, 720);
+    open(dir.filePath("Cart"_L1));
+    for (int i = 0; i < 3; ++i) {
+        work->session()->ask("Qt.callLater(add, \"Apples\"); 1"_L1);
+        wait(300);
+    }
+    const QImage noted = editor();
+    press("Messages: 4"_L1);
+    save("messages"_L1, {noted, editor()}, 1200);
+    press("Close"_L1);
+
     // The toolbox
     window->resize(900, 640);
     wait();

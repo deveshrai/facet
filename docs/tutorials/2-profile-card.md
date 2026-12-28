@@ -193,9 +193,9 @@ Now the three, below the text about Ada:
 
 `uniformCellSizes` gives each of the three the same width.
 
-> **A mistake Facet doesn't show.** Write `page.folowers`, and the card shows 0 there, but nothing turns red. The name is
-> looked up only when the page runs, and such messages go to the terminal, not into Facet's window.
-> [Seeing messages](../MANUAL.md#messages-from-your-page) tells how to read them.
+> **A mistake that shows anyway.** Write `page.folowers`, and the card is still there, with a 0. The name is looked up only when
+> the page runs, so the status line doesn't turn red, but yellow, and says *Unable to assign [undefined] to int*.
+> [Messages from your page](../MANUAL.md#messages-from-your-page) has more about these.
 
 ## 5. A button that does something
 

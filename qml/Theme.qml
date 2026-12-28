@@ -11,5 +11,6 @@ QtObject {
     readonly property color faint: dark ? "#8593a1" : "#66727e"
     readonly property color chosen: dark ? "#1f2b37" : "#d5dee7"
     readonly property color accent: "#4fb8d8"
+    readonly property color note: dark ? "#40351b" : "#ffecc4" // it runs, but something went wrong
     readonly property color wrong: dark ? "#4a2226" : "#ffd9d6"
 }

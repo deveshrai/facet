@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.2.2 LANGUAGES CXX)
+project(Facet VERSION 0.3.0 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -10,6 +10,7 @@ qt_standard_project_setup(REQUIRES 6.12)
 
 # Everything that touches Qt's private preview service is in here.
 qt_add_library(preview STATIC
+    src/preview/message.h
     src/preview/previewlink.cpp src/preview/previewlink.h
     src/preview/session.cpp src/preview/session.h
     src/preview/starter.cpp src/preview/starter.h
@@ -31,11 +32,12 @@ qt_add_library(editor STATIC)
 qt_add_qml_module(editor
     URI Facet
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Facet
-    QML_FILES qml/Main.qml qml/NewFile.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
+    QML_FILES qml/Main.qml qml/MessageList.qml qml/NewFile.qml qml/Suggestions.qml qml/Theme.qml qml/Tool.qml qml/Toolbox.qml
     SOURCES
         src/editor/completer.cpp src/editor/completer.h
         src/editor/file.cpp src/editor/file.h
         src/editor/highlighter.cpp src/editor/highlighter.h
+        src/editor/messages.cpp src/editor/messages.h
         src/editor/scan.cpp src/editor/scan.h
         src/editor/toolbox.cpp src/editor/toolbox.h
         src/editor/types.h
@@ -77,7 +79,7 @@ if(NOT ANDROID)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(tst_preview tests/tst_preview.cpp)
     target_link_libraries(tst_preview PRIVATE preview Qt6::Test)
-    target_compile_definitions(tst_preview PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
+    target_compile_definitions(tst_preview PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>" FACET_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
     add_dependencies(tst_preview facet)
     add_test(NAME preview COMMAND tst_preview)
 

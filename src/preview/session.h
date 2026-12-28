@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "message.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -65,6 +67,8 @@ signals:
     void problemChanged();
     void answered(const QJsonValue &value);
     void crashedAndBack();
+    void silent(); // it begins anew: what was said before is about another version
+    void said(const QList<Message> &all);
 
 private:
     void setState(State s);
@@ -98,6 +102,7 @@ private:
     QJsonObject m_kept; // what the app has made of itself, for after a crash
     State m_state = Stopped;
     bool m_hidden = false;
+    bool m_lastWords = false; // what it said before it crashed stays
     bool m_loaded = false; // the viewer has something on screen
     QHash<QString, QByteArray> m_served; // files the preview asked for, as it got them
     QHash<QString, QStringList> m_folders; // and what was in the folders

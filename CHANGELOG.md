@@ -1,5 +1,19 @@
 # Facet's changes
 
+## 0.3.0
+
+**What your page says while it runs**
+- Mistakes that only turn up then, such as a function that doesn't exist or a picture that isn't there, show in the status line,
+  which turns yellow. A click goes to the line.
+- *Messages* has them all in a list, together with what the page writes with `console.log`. Open it at the right of the status line,
+  under *Preview › Messages*, or in **☰** on Android. Until now these went to the terminal, and on Android to a log that only a computer can read.
+- A mistake that repeats is counted, not listed again. A change begins a new list, so what you've repaired is gone.
+- The messages stay when the preview closes, and after a crash.
+
+**License**
+- The samples, the starter pages and the toolbox's components are now under the MIT license, so you can copy them into any app.
+  Facet itself stays under the GPL.
+
 ## 0.2.2
 
 **To read**

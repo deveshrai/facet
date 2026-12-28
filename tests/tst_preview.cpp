@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QProcess>
@@ -46,6 +47,28 @@ Rectangle {
                 return t.elapsed();
         qWarning() << e << "is" << ask(e) << "not" << v << "; problem:" << s->problem();
         return -1;
+    }
+    // What the page has said since it last began.
+    QList<Message> said;
+    void listen()
+    {
+        said.clear();
+        connect(s.get(), &Session::said, this, [this](const QList<Message> &all) {
+            for (const Message &m : all)
+                if (const qsizetype i = Message::find(said, m); i >= 0)
+                    said[i].times += m.times;
+                else
+                    said << m;
+        });
+        connect(s.get(), &Session::silent, this, [this] { said.clear(); });
+    }
+    static QStringList sorted(QStringList l) { l.sort(); return l; }
+    QStringList texts() const
+    {
+        QStringList l;
+        for (const Message &m : said)
+            l << QFileInfo(m.file).fileName() + ':' + QString::number(m.line) + (m.wrong ? "! "_L1 : " "_L1) + m.text;
+        return l;
     }
     QString with(const QString &a, const QString &b) const { return QString(page).replace(a, b); }
 
@@ -127,6 +150,112 @@ private slots:
         QVERIFY(until("shade"_L1, "#00ff00"_L1) >= 0);
         QCOMPARE(s->problem(), QString());
         QCOMPARE(ask("count"_L1), QJsonValue(7));
+    }
+
+    void messages()
+    {
+        listen();
+        s->setText(file, with("    Text { id"_L1, uR"(    function go() { console.log("n", count, [1, 2]); console.warn("hm"); nothing.there = 1 }
+    Component.onCompleted: console.info("new")
+    Image { source: "no such.png" }
+    Text { id)"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(sorted(texts()), QStringList({"Page.qml:10 new", "Page.qml:11! QML Image: Cannot open: no such.png"}), 5000);
+        ask("Qt.callLater(go); 1"_L1);
+        QTRY_COMPARE(texts().mid(2), QStringList({"Page.qml:9 n 0 [1,2]", "Page.qml:9! hm", "Page.qml:9! ReferenceError: nothing is not defined"}));
+        QCOMPARE(said.last().file, file);
+        ask("Qt.callLater(go); 1"_L1);
+        QTRY_COMPARE(said.last().times, 2);
+        QCOMPARE(said.size(), 5);
+        // Text that can't be shown leaves them as they are, and the right one begins anew
+        s->setText(file, with("color:"_L1, "colour:"_L1));
+        QTRY_VERIFY(!s->problem().isEmpty());
+        QCOMPARE(said.size(), 5);
+        s->setText(file, page);
+        QTRY_VERIFY(s->problem().isEmpty());
+        QTRY_COMPARE(texts(), QStringList());
+    }
+
+    // The page before goes on until the new one has drawn something. What it says then isn't for the new one.
+    void messagesOfThePageBefore()
+    {
+        const QString body = "import QtQuick\nWindow { visible: true; width: 200; height: 200\nFrameAnimation { running: true; onTriggered: { %1 } }\n}"_L1;
+        listen();
+        for (int i = 0; i < 6; ++i) {
+            s->setText(file, body.arg("console.log(\"old\"); gone()"_L1));
+            QTRY_VERIFY(texts().contains("Page.qml:3 old"_L1) && texts().contains("Page.qml:3! ReferenceError: gone is not defined"_L1));
+            QTRY_VERIFY(said.last().times > 5); // one line, however often
+            QCOMPARE(said.size(), 2);
+            QSignalSpy begun(s.get(), &Session::silent);
+            s->setText(file, body.arg("frameTime"_L1));
+            QVERIFY(begun.wait(3000));
+            QTest::qWait(600);
+            QCOMPARE(texts(), QStringList());
+        }
+    }
+
+    void manyMessages()
+    {
+        listen();
+        s->setText(file, with("    Text { id"_L1, "    function go() { for (let i = 0; i < 200000; ++i) console.log(\"line\", i) }\n    Text { id"_L1));
+        QTRY_VERIFY(ask("typeof go"_L1) == QJsonValue("function"_L1));
+        QElapsedTimer t;
+        t.start();
+        ask("Qt.callLater(go); 1"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(!said.isEmpty() && said.last().text == "line 199999"_L1, 20000);
+        qInfo() << "200000 lines:" << t.elapsed() << "ms," << said.size() << "arrived";
+        QCOMPARE(ask("count"_L1), QJsonValue(0));
+    }
+
+    void lastWordsBeforeACrash()
+    {
+        listen();
+        s->setText(file, with("    Text { id"_L1, "    Timer { interval: 300; running: page.count === 1; onTriggered: { page.count = 2; console.log(\"now\"); console.log(\"and then\") } }\n    Text { id"_L1));
+        QTRY_VERIFY(ask("count = 1; count"_L1) == QJsonValue(1));
+        QTRY_COMPARE(texts().size(), 2);
+        QSignalSpy back(s.get(), &Session::crashedAndBack);
+        s->crash();
+        QTRY_COMPARE_WITH_TIMEOUT(back.size(), 1, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QCOMPARE(texts().value(1), "Page.qml:9 and then"_L1);
+        s->setText(file, page);
+        QTRY_COMPARE(texts(), QStringList());
+    }
+
+    void requiredButNotThere()
+    {
+        listen();
+        s->setText(file, with("    property int count: 0"_L1, "    property int count: 0\n    required property string title"_L1));
+        QTRY_VERIFY2(texts().size() == 1 && texts().first().contains("title was not initialized"_L1), qPrintable(texts().join('\n'_L1)));
+    }
+
+    // What comes with Facet has nothing to complain about.
+    void ownPages_data()
+    {
+        QTest::addColumn<QString>("path");
+        const QDir root(FACET_SOURCE);
+        for (const QString &d : QDir(root.filePath("samples"_L1)).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            for (const auto &name : {"Main.qml"_L1, "Hello.qml"_L1, "Example.qml"_L1, "qml/Preview.qml"_L1})
+                if (const QString p = root.filePath("samples/"_L1 + d + '/' + name); QFile::exists(p))
+                    QTest::newRow(qPrintable(d + ' ' + name)) << p;
+        QTest::newRow("Counter") << root.filePath("samples/Counter.qml"_L1);
+        for (const QString &p : QDir(root.filePath("pages"_L1)).entryList({"*.qml"_L1}))
+            QTest::newRow(qPrintable(p)) << root.filePath("pages/"_L1 + p);
+    }
+    void ownPages()
+    {
+        QFETCH(QString, path);
+        QTemporaryDir copy; // some of them save things
+        for (const QFileInfo &i : QFileInfo(path).dir().entryInfoList(QDir::Files))
+            QFile::copy(i.filePath(), copy.filePath(i.fileName()));
+        listen();
+        s->show(copy.filePath(QFileInfo(path).fileName()));
+        QTRY_COMPARE_WITH_TIMEOUT(s->state(), Session::Running, 15000);
+        QTest::qWait(700);
+        QCOMPARE(s->problem(), QString());
+        QCOMPARE(texts(), QStringList());
+        s->setLook({900, 600}, Session::Dark);
+        QTest::qWait(300);
+        QCOMPARE(texts(), QStringList());
     }
 
     void startsWithAMistake()

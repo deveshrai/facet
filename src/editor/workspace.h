@@ -2,6 +2,7 @@
 #pragma once
 
 #include "file.h"
+#include "messages.h"
 #include "session.h"
 
 #include <QFileSystemWatcher>
@@ -28,6 +29,7 @@ class Workspace : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString problemName READ problemName NOTIFY problemChanged)
     Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged)
+    Q_PROPERTY(Messages *messages READ messages CONSTANT) // from the page while it runs
     // One window at a time, and touch: Android. FACET_MOBILE=1 shows it so on a computer.
     Q_PROPERTY(bool mobile READ mobile CONSTANT)
     Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
@@ -50,6 +52,7 @@ public:
     QString problem() const { return m_problem.isEmpty() ? m_session.problem() : m_problem; }
     QString problemName() const;
     int problemLine() const { return m_problem.isEmpty() ? m_session.problemLine() : 0; }
+    Messages *messages() { return &m_messages; }
     static bool mobile();
     QFont font() const;
     qreal textSize() const { return m_textSize; }
@@ -77,8 +80,9 @@ public:
     Q_INVOKABLE void stopPreview() { m_session.stop(); }
     Q_INVOKABLE void look(int width, int height, int scheme);
 
-    // Moves to what's wrong and returns the place for the cursor.
+    // Moves to what's wrong and returns the place for the cursor, or -1.
     Q_INVOKABLE int goToProblem();
+    Q_INVOKABLE int goToMessage(int row);
     Q_INVOKABLE void rememberCursor(int position);
     // For the editor. They return where the cursor goes, or a place to select.
     Q_INVOKABLE int newLine(int from, int to);
@@ -113,6 +117,7 @@ private:
     void setFolder(const QString &path);
     void list();
     void leaveOthers();
+    int goTo(const QString &path, int line);
     void setProblem(const QString &p);
     void markProblem();
     void inEditor(QTextDocument *d);
@@ -126,5 +131,6 @@ private:
     QPointer<File> m_current;
     QHash<QString, std::pair<QDateTime, QString>> m_texts; // of components that aren't open
     QFileSystemWatcher m_watcher;
+    Messages m_messages;
     Session m_session;
 };

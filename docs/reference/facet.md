@@ -16,7 +16,7 @@ Without an argument it opens what was open last. On a Mac the program is inside 
 
     /Applications/Facet.app/Contents/MacOS/facet ~/projects/Weather
 
-Started this way, everything your page writes with `console.log`, and every error while it runs, shows in the terminal.
+Started this way, the [messages](../MANUAL.md#messages-from-your-page) of your page show in the terminal, too.
 
 With `--viewer` the same program is the preview. Facet starts it that way by itself; it can't be used without an editor to talk to:
 
@@ -119,6 +119,7 @@ From the preview to the editor:
 | `refused` | `why` | The changed file couldn't be loaded. The one before is still there |
 | `state` | `values` | What the page has made of itself, for after a crash |
 | `stacked` | | There are pages on a stack, so change it in place |
+| `said` | `all` | What the page has said, up to 200 at a time: `text`, `file`, `line`, `times`, and `wrong` for mistakes |
 | `hidden`, `shown` | | The window was put away, or came back |
 
 Each carries `run`, the number of the preview, so that a late word from the one before is known as such.
@@ -130,6 +131,10 @@ state of the first and takes its place in the window. If not, the first goes on.
 **The state** is what differs from the beginning: for each object, found by its way from the root, the properties of your own and those of
 Qt's that people change, such as `text`, `checked`, `currentIndex` and `contentY`. Those with a binding are left out, as they come
 back by themselves. If the edit changed where a property *begins*, the new beginning wins.
+
+**What the page says** is caught in the preview, where Qt would print it, and printed as well. It goes to the editor at once, or every
+50 milliseconds if there's more. With each `loaded` the editor's list begins anew. For a moment the page before is still there, until the new one has drawn something; what it says then
+is left out.
 
 **On a stack,** starting again would lose the pages that were pushed. There Qt's hot reload changes the running page in place. It isn't used
 for everything because it left traces: in 150 random edits, 7 of 15 pictures differed from a fresh start.
@@ -147,6 +152,7 @@ The program is C++ with an interface in QML. `src/editor` doesn't need Qt's priv
 | [`Scan`](../../src/editor/scan.h) | Reads QML that is still being written: objects, what they declare, what is at a place |
 | [`Completer`](../../src/editor/completer.h) | What could follow at a place |
 | [`Tool`](../../src/editor/toolbox.h) | The components of the toolbox, and how one gets into a file |
+| [`Messages`](../../src/editor/messages.h) | What the page has said, as a model for a list |
 | [`Session`](../../src/preview/session.h) | One preview: starts it, sends changes, hears how it went, starts it again after a crash |
 | [`PreviewLink`](../../src/preview/previewlink.h) | The editor's end of Qt's preview service |
 | [`Starter`](../../src/preview/starter.h) | Starts the preview as a process, or on Android as an activity |
@@ -167,6 +173,7 @@ It's a QML type, so all of this can be used from `qml/`:
 | `previewed` | The file in the preview |
 | `running`, `hidden` | Whether there is a preview, and whether it's out of sight |
 | `problem`, `problemName`, `problemLine` | What's wrong and where. Empty if all is well |
+| `messages` | What the page says: a model with `text`, `place`, `times`, `wrong`, `inFile`. Also `count`, `clear()`, `copy()`, and the newest mistake as `trouble`, `troubleName`, `troubleLine` |
 | `mobile` | Whether it's to look as on Android |
 | `font`, `textSize` | The font of the editor, and how much larger than usual |
 | `toolbox` | The components: `group`, `name`, `about`, `index` |
@@ -186,7 +193,7 @@ It's a QML type, so all of this can be used from `qml/`:
 | `newLine(from, to)`, `indent(from, to, out)`, `toggleComment(from, to)` | What Return, Tab and *Comment* do |
 | `find(text, from, back)` | Where it is, or -1 |
 | `freeName(like)`, `newFile(name, page)` | A name that isn't taken; makes a file and returns what's wrong, if anything |
-| `goToProblem()` | Opens the file with the mistake and returns the place |
+| `goToProblem()`, `goToMessage(row)` | Opens the file with the mistake, or the one a message is from, and returns the place |
 
 ## Tools
 

@@ -16,6 +16,7 @@ ApplicationWindow {
         { name: qsTr("Window"), w: 0, h: 0 }]
     property alias work: work
     property alias editor: editor
+    readonly property alias said: said.text // the status line
     property bool sure: false // to close with changes that aren't saved
     property bool started: false
 
@@ -182,8 +183,8 @@ ApplicationWindow {
     Action { id: previewThis; text: qsTr("Preview This File"); shortcut: "Ctrl+R"; enabled: !!work.current; onTriggered: { window.started = true; window.preview(work.current) } }
     Action { id: previewAgain; text: qsTr("Start Again"); shortcut: "Ctrl+Shift+R"; onTriggered: { window.started = true; window.preview() } }
     Action { id: stop; text: qsTr("Stop"); enabled: work.running; onTriggered: work.stopPreview() }
-    Action { id: toProblem; text: qsTr("Go to Problem"); shortcut: "Ctrl+E"; enabled: work.problemLine > 0; onTriggered: status.go() }
-
+    Action { id: toProblem; text: qsTr("Go to Problem"); shortcut: "Ctrl+E"; enabled: status.somewhere; onTriggered: status.go() }
+    Action { id: messages; text: qsTr("Messages"); shortcut: "Ctrl+Shift+M"; checkable: true }
     Action { id: manual; text: qsTr("Manual"); shortcut: StandardKey.HelpContents; onTriggered: Qt.openUrlExternally("https://github.com/deveshrai/facet/blob/main/docs/MANUAL.md") }
 
     menuBar: window.mobile ? null : menus
@@ -223,7 +224,9 @@ ApplicationWindow {
             MenuItem { action: previewThis }
             MenuItem { action: previewAgain }
             MenuItem { action: stop }
+            MenuSeparator {}
             MenuItem { action: toProblem }
+            MenuItem { action: messages }
         }
         Menu {
             title: qsTr("Help")
@@ -255,6 +258,7 @@ ApplicationWindow {
         Entry { action: larger }
         Entry { action: smaller }
         Entry { action: previewAgain }
+        Entry { text: messages.text; onTriggered: messages.checked = !messages.checked }
         Entry { action: manual }
     }
     NewFile {
@@ -479,7 +483,8 @@ ApplicationWindow {
                                     verticalAlignment: Text.AlignVCenter
                                     text: line + 1
                                     font: editor.font
-                                    color: line + 1 === work.problemLine && work.problemName === work.current?.name ? "#ff8a80" : "#46525f"
+                                    color: line + 1 === work.problemLine && work.problemName === work.current?.name ? "#ff8a80"
+                                         : line + 1 === work.messages.troubleLine && work.messages.troubleName === work.current?.name ? "#ffcc80" : "#46525f"
                                 }
                             }
                             TextMetrics { id: digits; font: editor.font; text: "0".repeat(Math.max(2, String(editor.lineCount).length)) }
@@ -488,30 +493,57 @@ ApplicationWindow {
                 }
             }
 
+            MessageList {
+                id: heard
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.round(Math.min(260, window.height * 0.35))
+                visible: messages.checked
+                messages: work.messages
+                touch: window.mobile
+                onPicked: row => {
+                    const at = work.goToMessage(row)
+                    if (at >= 0)
+                        window.select(at, at)
+                }
+                onClosed: messages.checked = false
+            }
+
             // What's wrong, or that all is well
             Rectangle {
                 id: status
+                readonly property bool trouble: !work.problem && !!work.messages.trouble
+                readonly property bool somewhere: work.problemLine > 0 || work.messages.troubleLine > 0
                 function go() {
                     const at = work.goToProblem()
                     if (at >= 0)
                         window.select(at, at)
                 }
                 Layout.fillWidth: true
-                implicitHeight: said.implicitHeight + 14
-                color: work.problem ? Theme.wrong : Theme.window
+                implicitHeight: Math.max(said.implicitHeight + 14, count.visible ? count.height : 0)
+                color: work.problem ? Theme.wrong : trouble ? Theme.note : Theme.window
                 Label {
                     id: said
-                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
+                    anchors { left: parent.left; right: count.visible ? count.left : parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
                     elide: Text.ElideRight
-                    color: work.problem ? Theme.text : Theme.faint
+                    textFormat: Text.PlainText
+                    color: work.problem || status.trouble ? Theme.text : Theme.faint
                     text: work.problem ? (work.problemLine ? qsTr("%1, line %2: %3").arg(work.problemName).arg(work.problemLine).arg(work.problem) : work.problem)
                         : again.running ? qsTr("The preview crashed and is back.")
+                        : status.trouble ? qsTr("%1, line %2: %3").arg(work.messages.troubleName).arg(work.messages.troubleLine).arg(work.messages.trouble)
                         : work.hidden ? qsTr("%1 is in the preview, which is out of sight.").arg(work.previewed.split("/").pop())
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())
                         : qsTr("No preview")
                 }
-                HoverHandler { enabled: work.problemLine > 0; cursorShape: Qt.PointingHandCursor }
-                TapHandler { enabled: work.problemLine > 0; onTapped: status.go() }
+                HoverHandler { enabled: status.somewhere; cursorShape: Qt.PointingHandCursor }
+                TapHandler { enabled: status.somewhere; onTapped: status.go() }
+                Tool {
+                    id: count
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    height: window.mobile ? 40 : 28
+                    visible: work.messages.count > 0 && !messages.checked
+                    text: qsTr("Messages: %1").arg(work.messages.count)
+                    onClicked: messages.checked = true
+                }
             }
         }
     }

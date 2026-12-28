@@ -247,7 +247,7 @@ To keep a value in a range: `Math.max(0, Math.min(x, 100))`.
 | `console.time("name")`, `console.timeEnd("name")` | How long something takes |
 | `console.trace()` | How the script came here |
 
-Facet has no window for messages yet. [Messages from your page](../MANUAL.md#messages-from-your-page) tells where they go.
+They show in Facet, with the line they come from: [Messages from your page](../MANUAL.md#messages-from-your-page).
 
 ## The web
 

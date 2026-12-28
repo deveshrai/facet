@@ -656,6 +656,71 @@ private slots:
         QVERIFY(!shown().contains("Slider"_L1) && shown().contains("Button"_L1)); // all of one at once
     }
 
+    void messages()
+    {
+        const auto status = [this] { return window->property("said").toString(); };
+        const auto rows = [this] { return window->findChild<QQuickItem *>("messageRows"_L1); };
+        const int before = int(work->files().size());
+        write("Said.qml"_L1, "import QtQuick\n\nRectangle {\n    id: page\n    width: 390; height: 300\n    function go(n) {\n        console.log(\"going to\", n)\n"
+                             "        page.widht.toFixed()\n    }\n    function many() { for (let i = 0; i < 700; ++i) console.log(i) }\n    Aside { id: aside }\n}\n");
+        write("Aside.qml"_L1, "import QtQuick\n\nItem {\n    function there() { return nothing }\n}\n");
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("Said.qml"_L1))));
+        QTRY_COMPARE_WITH_TIMEOUT(ask("typeof go"_L1), QJsonValue("function"_L1), 15000);
+        QCOMPARE(work->messages()->count(), 0);
+        ask("Qt.callLater(go, 7); 1"_L1);
+        QTRY_COMPARE(work->messages()->count(), 2);
+        QCOMPARE(status(), "Said.qml, line 8: TypeError: Cannot call method 'toFixed' of undefined"_L1);
+        QVERIFY(work->problem().isEmpty()); // it's shown, after all
+        picture("r-1-status"_L1);
+        text->setProperty("cursorPosition", 0);
+        QTest::mouseClick(window, Qt::LeftButton, {}, {window->width() / 2, window->height() - 14}); // the line itself
+        QCOMPARE(text->property("cursorPosition").toInt(), shown().indexOf("page.widht"_L1));
+
+        QTest::mouseClick(window, Qt::LeftButton, {}, {window->width() - 40, window->height() - 14}); // Messages: 2
+        QTRY_VERIFY(rows() && rows()->isVisible());
+        ask("Qt.callLater(aside.there); 1"_L1);
+        QTRY_COMPARE(work->messages()->count(), 3);
+        for (int i = 0; i < 4; ++i)
+            ask("Qt.callLater(go, 7); 1"_L1);
+        QTest::qWait(300);
+        QCOMPARE(work->messages()->count(), 3);
+        picture("r-2-list"_L1);
+        const auto click = [&](int row) {
+            QQuickItem *i = nullptr;
+            QMetaObject::invokeMethod(rows(), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, i), Q_ARG(int, row));
+            QVERIFY(i);
+            QTest::mouseClick(window, Qt::LeftButton, {}, i->mapToScene({60, i->height() / 2}).toPoint());
+        };
+        click(2); // in another file
+        QTRY_COMPARE(work->current()->name(), "Aside.qml"_L1);
+        QCOMPARE(text->property("cursorPosition").toInt(), shown().indexOf("function there"_L1));
+        click(0);
+        QTRY_COMPARE(work->current()->name(), "Said.qml"_L1);
+        QCOMPARE(text->property("cursorPosition").toInt(), shown().indexOf("console.log"_L1));
+        QVERIFY(text->hasActiveFocus());
+
+        // More than fits: the newest stays in sight
+        ask("Qt.callLater(many); 1"_L1);
+        QTRY_VERIFY(work->messages()->count() > 100);
+        QTRY_VERIFY(rows()->property("atYEnd").toBool());
+        picture("r-3-many"_L1);
+        // Repaired: nothing left to say
+        cursorTo("page.widht"_L1);
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(window, Qt::Key_Backspace);
+        put("width"_L1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(work->messages()->count(), 0);
+        QTRY_VERIFY(status().contains("is in the preview"_L1));
+        picture("r-4-none"_L1);
+        QMetaObject::invokeMethod(rows()->parentItem()->parentItem(), "closed");
+        QTRY_VERIFY(!rows()->isVisible());
+        while (work->files().size() > before)
+            work->close(work->files().last());
+        QMetaObject::invokeMethod(window, "start", Q_ARG(QVariant, QUrl::fromLocalFile(path("Main.qml"_L1))));
+        QTRY_COMPARE_WITH_TIMEOUT(work->session()->state(), Session::Running, 15000);
+    }
+
     void newFile()
     {
         QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show");

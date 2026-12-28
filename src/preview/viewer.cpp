@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "viewer.h"
+#include "message.h"
 #include "state.h"
 
 #include <private/qqmlmetatype_p.h>
+#include <private/qv4engine_p.h>
+#include <private/qv4stackframe_p.h>
 #include <private/qv4compileddata_p.h>
 
 #include <QCommandLineParser>
@@ -11,10 +14,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLocalSocket>
+#include <QMutex>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -30,7 +35,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <thread>
+#include <utility>
 #ifdef Q_OS_UNIX
 #include <unistd.h>
 #endif
@@ -59,6 +66,109 @@ struct App
     QQuickItem *item() const { return qobject_cast<QQuickItem *>(root); }
 };
 
+// Collects what the page says, for the editor. It goes to the terminal, or Android's log, as well.
+class Ears
+{
+public:
+    static constexpr int most = 200; // at a time; of more, the last
+
+    void listen()
+    {
+        s_ears = this;
+        s_before = qInstallMessageHandler(&Ears::heard);
+    }
+    ~Ears()
+    {
+        if (s_ears != this)
+            return;
+        qInstallMessageHandler(s_before);
+        s_ears = nullptr;
+    }
+
+    // Only this one counts. The one before may go on for a moment after a change.
+    void to(QQmlEngine *engine) { m_engine = engine; }
+
+    // Mistakes come from here and not from Qt's own output, which doesn't tell whose they are.
+    void follow(QQmlEngine *engine, const QUrl &folder)
+    {
+        engine->setOutputWarningsToStandardError(false);
+        QObject::connect(engine, &QQmlEngine::warnings, engine, [this, engine, folder](const QList<QQmlError> &all) {
+            for (const QQmlError &e : all)
+                mistake(engine, e, folder);
+        }, Qt::DirectConnection);
+    }
+    void mistake(QQmlEngine *engine, const QQmlError &e, const QUrl &folder)
+    {
+        s_deaf = true; // it comes by here again
+        QMessageLogger(e.url().toString().toUtf8().constData(), e.line(), nullptr).warning().noquote().nospace() << e.toString();
+        s_deaf = false;
+        if (engine != m_engine)
+            return;
+        // "Cannot open: file:///…/kite.png" is clear without the folder, and callLater's remark says nothing.
+        add({e.description().remove(folder.toString()).remove(" (exception occurred during delayed function evaluation)"_L1), place(e.url()), qMax(0, e.line()), 1,
+             e.messageType() != QtDebugMsg && e.messageType() != QtInfoMsg});
+    }
+
+    QList<Message> take()
+    {
+        QMutexLocker lock(&m_mutex);
+        return std::exchange(m_said, {});
+    }
+    std::function<void()> some; // there is something to take. From any thread
+
+private:
+    static QString place(const QUrl &u) { return u.isLocalFile() ? u.toLocalFile() : u.toString(); }
+
+    static void heard(QtMsgType type, const QMessageLogContext &c, const QString &text)
+    {
+        if (s_before)
+            s_before(type, c, text);
+        if (s_deaf || !s_ears)
+            return;
+        s_deaf = true; // whatever sending it brings up
+        s_ears->hear(type, c, text);
+        s_deaf = false;
+    }
+    void hear(QtMsgType type, const QMessageLogContext &c, const QString &text)
+    {
+        const bool wrong = type != QtDebugMsg && type != QtInfoMsg;
+        const auto from = QUrl(QString::fromUtf8(c.file));
+        if (from.scheme() != "file"_L1 && from.scheme() != "qrc"_L1) { // not by QML
+            if (wrong && !text.startsWith("Facet:"_L1))
+                add({text, {}, 0, 1, true});
+            return;
+        }
+        // console.log in the page before. Only an engine that is in a function right now can call it.
+        if (QThread::isMainThread() && !text.startsWith(QLatin1StringView(c.file)) && (!m_engine || !m_engine->handle()->currentStackFrame))
+            return;
+        add({text, place(from), c.line, 1, wrong});
+    }
+    void add(Message m)
+    {
+        constexpr int longest = 4000;
+        if (m.text.size() > longest)
+            m.text = m.text.left(longest) + u'…';
+        {
+            QMutexLocker lock(&m_mutex);
+            if (const qsizetype i = Message::find(m_said, m); i >= 0)
+                ++m_said[i].times;
+            else
+                m_said << m;
+            if (m_said.size() > most)
+                m_said.removeFirst();
+        }
+        if (some)
+            some();
+    }
+
+    static inline Ears *s_ears = nullptr;
+    static inline QtMessageHandler s_before = nullptr;
+    static inline thread_local bool s_deaf = false;
+    QQmlEngine *m_engine = nullptr;
+    QMutex m_mutex;
+    QList<Message> m_said;
+};
+
 class Viewer : public QObject
 {
 public:
@@ -77,6 +187,18 @@ public:
         m_note.setSingleShot(true);
         m_note.setInterval(250);
         connect(&m_note, &QTimer::timeout, this, &Viewer::noteState);
+        m_pass.setSingleShot(true);
+        m_pass.setInterval(50);
+        connect(&m_pass, &QTimer::timeout, this, &Viewer::passOn);
+        m_ears.some = [this] {
+            if (!QThread::isMainThread())
+                QMetaObject::invokeMethod(&m_pass, qOverload<>(&QTimer::start), Qt::QueuedConnection);
+            else if (!m_loading && (!m_passed.isValid() || m_passed.elapsed() > 200))
+                passOn(); // at once: perhaps it's in a loop, or about to crash
+            else if (!m_pass.isActive())
+                m_pass.start();
+        };
+        m_ears.listen();
         load();
         if (m_app)
             State::restore(m_app->root, m_app->singletons, m_saved);
@@ -87,6 +209,9 @@ public:
 
     ~Viewer() override
     {
+        passOn();
+        m_ears.some = {};
+        m_ears.to(nullptr);
         m_control.disconnect();
         m_old.reset();
         m_message.reset();
@@ -147,7 +272,20 @@ private:
     bool load(bool keepState = true)
     {
         forgetTypes();
+        passOn(); // the last of what's there now
+        m_loading = true;
         auto app = std::make_unique<App>();
+        // After the app here, so that it runs before that one goes.
+        const auto loaded = qScopeGuard([this] {
+            if (!m_loading)
+                return;
+            m_loading = false; // It didn't work, and why is said elsewhere. What was there goes on
+            m_ears.take();
+            m_ears.to(m_app ? m_app->engine.get() : nullptr);
+        });
+        const QUrl folder = m_url.adjusted(QUrl::RemoveFilename);
+        m_ears.follow(app->engine.get(), folder);
+        m_ears.to(app->engine.get());
         connect(app->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit);
         connect(app->engine.get(), &QQmlEngine::exit, qApp, &QCoreApplication::exit);
         app->component = std::make_unique<QQmlComponent>(app->engine.get(), m_url);
@@ -170,6 +308,9 @@ private:
                 sayWhy(app->component->errorString());
             return false;
         }
+        const QList<QQmlError> complaints = app->component->errors();
+        for (const QQmlError &e : complaints)
+            m_ears.mistake(app->engine.get(), e, folder); // it shows all the same: a property that is required, for instance
         app->singletons = singletons(app->engine.get());
         app->begins = State::read(app->root, app->singletons);
         app->stacked = State::stacked(app->root);
@@ -183,7 +324,28 @@ private:
         }
         takeOver(std::move(app));
         tell({{"is"_L1, "loaded"_L1}});
+        m_loading = false;
+        passOn();
         return true;
+    }
+
+    // What the page has said, to the editor.
+    void passOn()
+    {
+        if (m_loading)
+            return;
+        if (m_control.bytesToWrite() > 1000000) { // the editor is busy, or Android has stopped it
+            m_pass.start();
+            return;
+        }
+        const QList<Message> said = m_ears.take();
+        if (said.isEmpty())
+            return;
+        QJsonArray all;
+        for (const Message &m : said)
+            all << m.toJson();
+        tell({{"is"_L1, "said"_L1}, {"all"_L1, all}});
+        m_passed.start();
     }
 
     // Nothing to show yet. A window that says so, not an empty place: on Android that would look
@@ -429,6 +591,10 @@ Window {
     QJsonObject m_saved;
     QTimer m_note;
     int m_newest = 0;
+    Ears m_ears;
+    QTimer m_pass;
+    QElapsedTimer m_passed;
+    bool m_loading = false; // what is said then belongs to the new page
     QLocalSocket m_control;
     QPointer<QQuickWindow> m_host; // for files that begin with an item, not a window
     std::unique_ptr<App> m_app, m_old;

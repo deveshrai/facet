@@ -110,7 +110,8 @@ That's how all of Facet works. The [first tutorial](tutorials/1-counter.md) make
 4. **Its colors:** *Auto*, *Light* or *Dark*. Each press goes on to the next.
 5. **Preview** or **Stop**. It says *Preview* when the file in front of you isn't the one being shown, and *Stop* when it is.
 6. **The text.**
-7. **The status line.** It says what the preview is doing, or what's wrong. When it's red, a click goes to the mistake.
+7. **The status line.** It says what the preview is doing, or what's wrong. When it's red or yellow, a click goes to the mistake.
+   *Messages* at its right opens [what the page says](#messages-from-your-page).
 
 The preview is a window of its own, so that you can put it where you like, on a second screen for example. It opens on the side of
 Facet that has room.
@@ -489,24 +490,16 @@ If the page has been wrong from the beginning, there's no version that worked. T
 
 ## Messages from your page
 
-**Some mistakes only turn up while the page runs:** a function that doesn't exist, or `page.widht` in a calculation. Facet doesn't show those yet, nor what
-your page writes with `console.log`. If something simply doesn't happen, or a text says *undefined*, look for such a message.
+![A mistake that turned up while the page ran, and the list of messages](pictures/messages.png)
 
-**On a Mac,** start Facet from the *Terminal*, and they appear there:
+**Some mistakes only turn up while the page runs:** a function that doesn't exist, or `page.widht` in a calculation. The page goes on, but something doesn't happen, or a text says
+*undefined*. The status line turns yellow then and says where and what, and so does the number of the line. A click goes there.
 
-    /Applications/Facet.app/Contents/MacOS/facet
-
-You can add the folder to open: `…/facet ~/projects/Weather`. A message looks like this:
-
-    qml: the count is 3
-    file:///Users/…/Main.qml:22: ReferenceError: pge is not defined
-
-**On Android** they go to the system's log, which only a computer can read, with `adb logcat`.
-
-**Without a terminal,** put what you want to know on the page:
+**Your page can write messages itself,** to see what's going on:
 
 ```qml
 import QtQuick
+import QtQuick.Controls
 
 Rectangle {
     id: page
@@ -514,13 +507,43 @@ Rectangle {
     width: 390
     height: 300
 
-    Text {
-        z: 100
-        text: "count " + page.count + ", width " + page.width
-        color: "red"
+    Button {
+        anchors.centerIn: parent
+        text: "Add"
+        onClicked: {
+            page.count += 1
+            console.log("the count is", page.count)
+        }
     }
 }
 ```
+
+**The list** has all of them. *Messages: 3* at the right of the status line opens it, or *Preview › Messages* (Shift+Command+M, Ctrl+Shift+M).
+
+- Mistakes have a red dot. So has what you write with `console.warn` and `console.error`.
+- A click on a message goes to the line it comes from.
+- **×5** means that it came five times. Mistakes are counted wherever they are in the list. What you write yourself is only counted if it's the same again.
+- *Copy* takes all of them, to paste them somewhere else. *Clear* empties the list.
+- The newest 500 stay.
+
+**A change begins a new list,** because the page begins anew. If you've repaired a mistake, it's gone; if it comes back, it isn't repaired yet. After a crash, the messages from before stay until your
+next change. They may tell why.
+
+**When you close the preview,** the messages stay, too. On a phone you can try something in the page, go back, and read what it said.
+
+The same messages go to the *Terminal* if you've started Facet from there, and to the system's log on Android.
+
+**What they mean:**
+
+| It says | It means |
+|---|---|
+| *ReferenceError: pge is not defined* | There's nothing with this name. A typing mistake, or the `id` is in another file |
+| *TypeError: Cannot read property 'name' of undefined* | What is before `.name` isn't there, or not yet |
+| *TypeError: Property 'opne' of object … is not a function* | The object has no such function |
+| *Unable to assign [undefined] to QString* | A binding came to nothing. Often a property is written wrong: `page.titel` |
+| *Binding loop detected for property "width"* | The width depends on something that depends on the width |
+| *Cannot open: kite.png* | There's no such picture. The name is counted from the QML file |
+| *Required property … was not initialized* | A `required` property has no value. In the preview nobody gives it one, so show a page that does |
 
 ## Crashes and hangs
 
@@ -1039,6 +1062,7 @@ files from there. Copy them to the device first.
 | Preview This File | Command+R | Ctrl+R |
 | Start Again | Shift+Command+R | Ctrl+Shift+R |
 | Go to Problem | Command+E | Ctrl+E |
+| Messages | Shift+Command+M | Ctrl+Shift+M |
 | Manual | Command+? | F1 |
 
 In the text, everything works that usually does: copy, cut, paste, select all, and moving by words and lines with the arrow keys.
@@ -1239,6 +1263,8 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 
 **A picture doesn't show.** The name is counted from the QML file, and large and small letters matter on Android. After you've replaced a picture, choose *Start Again*.
 
+**A button does nothing, or a text says *undefined*.** Look at the [messages](#messages-from-your-page).
+
 **A value doesn't follow any more.** A script has set it, and that ends a binding. See [Bindings](reference/javascript.md#bindings).
 
 **Everything is in the corner at the top left.** Nothing says where it should go. Use anchors or a layout.
@@ -1266,7 +1292,6 @@ Facet is young. What you may look for and not find yet:
 
 - Replacing, and finding in all files
 - *Save As*, renaming and deleting
-- Messages and errors of the running page in Facet's own window
 - Showing an app with its C++, by connecting to the running one
 - Going from a tap in the preview to the lines behind it, and changing colors and sizes in a panel
 - Turning the preview, other text sizes, and languages from right to left
