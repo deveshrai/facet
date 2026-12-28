@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.2.1 LANGUAGES CXX)
+project(Facet VERSION 0.2.2 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -84,6 +84,16 @@ if(NOT ANDROID)
     # Makes pages/pictures again after a change to the pages: build/pictures pages pages/pictures
     qt_add_executable(pictures EXCLUDE_FROM_ALL tests/pictures.cpp)
     target_link_libraries(pictures PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+
+    # Makes the manual's pictures of Facet: build/shots samples docs/pictures
+    qt_add_executable(shots EXCLUDE_FROM_ALL tests/shots.cpp)
+    target_link_libraries(shots PRIVATE editor editorplugin Qt6::Test)
+    target_compile_definitions(shots PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
+    add_dependencies(shots facet)
+
+    # Loads what is written in docs/: tools/check-docs.py
+    qt_add_executable(documents EXCLUDE_FROM_ALL tests/documents.cpp)
+    target_link_libraries(documents PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
 
     qt_add_executable(soak EXCLUDE_FROM_ALL tests/soak.cpp) # looks for trouble: see there
     target_link_libraries(soak PRIVATE preview Qt6::Gui Qt6::Test)

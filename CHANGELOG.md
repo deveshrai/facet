@@ -1,5 +1,18 @@
 # Facet's changes
 
+## 0.2.2
+
+**To read**
+- A [manual](https://github.com/deveshrai/facet/blob/main/docs/MANUAL.md), also in the menu under *Help › Manual*, or in **☰** on Android.
+- Seven [tutorials](https://github.com/deveshrai/facet/blob/main/docs/tutorials/README.md): a counter, a profile card, a task list, a recipe book, the weather
+  from the web, a thermostat, and how such pages become an app.
+- An [API reference](https://github.com/deveshrai/facet/blob/main/docs/reference/README.md) of 295 types, with their properties, signals and functions.
+
+**Better**
+- A page that uses `https` shows at once. On a Mac the preview could take 8 seconds, because Qt first looked through the
+  system's folders, one file at a time.
+- `Settings` in a previewed page have a place of their own on Android. Qt complained that they had none.
+
 ## 0.2.1
 
 - When Facet is force-quit or crashes, its preview closes too. It could stay behind, unseen and busy. That was so in all

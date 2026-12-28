@@ -13,6 +13,8 @@ Linux are to follow.
 
 ![Suggestions, the toolbox, and the pages to start from](docs/facet-new.png)
 
+**[Manual](docs/MANUAL.md)** · **[Tutorials](docs/tutorials/README.md)** · **[API reference](docs/reference/README.md)**
+
 A facet is a face cut into a stone and polished. Facet comes from
 [Quarry](https://github.com/deveshrai/quarry), the Qt IDE for Android, but it is an app of
 its own: you don't need Quarry to use it.

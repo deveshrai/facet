@@ -438,6 +438,15 @@ Item {
         QCOMPARE(ask("stack.depth"_L1), QJsonValue(3));
     }
 
+    // Qt looks through the system's folders before the first https, and asked the editor about each file.
+    void httpsDoesNotWait()
+    {
+        s->setText(file, with("Text {"_L1, "Component.onCompleted: { const r = new XMLHttpRequest(); r.open('GET', 'https://localhost:1/'); r.send(); count = 7 }\n    Text {"_L1));
+        const qint64 ms = until("count"_L1, 7, 15000);
+        qInfo() << "with https after" << ms << "ms";
+        QVERIFY(ms >= 0 && ms < 2000);
+    }
+
     void editorSurvivesAHang()
     {
         s->ask("(function() { while (true) {} })()"_L1);

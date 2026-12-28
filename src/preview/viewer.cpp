@@ -21,6 +21,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSslSocket>
 #include <QStyleHints>
 #include <QThread>
 #include <QTimer>
@@ -481,6 +482,16 @@ int runViewer(int argc, char *argv[])
     if (const auto n = p.value("geometry"_L1).split(','); n.size() == 4)
         g = {n[0].toInt(), n[1].toInt(), n[2].toInt(), n[3].toInt()};
     endInAnyCase(&app);
+#ifndef Q_OS_MACOS // there the bundle's name does
+    // For Settings in the previewed files.
+    QCoreApplication::setOrganizationName("Facet"_L1);
+    QCoreApplication::setApplicationName("Facet preview"_L1);
+#endif
+#if QT_CONFIG(ssl)
+    // Qt looks through the system's folders for OpenSSL before the first https. Once the preview is
+    // connected each file there is a question to the editor, which took 8 seconds.
+    QSslSocket::supportsSsl();
+#endif
     // Encoded, because Android takes arguments apart at spaces, and Macs take accents off letters.
     Viewer v(QUrl::fromEncoded(p.value("viewer"_L1).toLatin1()), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
     return app.exec();

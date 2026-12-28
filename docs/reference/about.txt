@@ -1,0 +1,2021 @@
+# What the API reference says about each type. tools/make-reference.py puts it together with src/editor/types.json.
+#   == file | title | what it's about      begins a page
+#   -- Type | what it is                   begins a type
+#   name  what it does                     a property, signal or method of it; @name for an attached one
+#   << Type                                 what isn't said here is as there
+#   >> Name                                an example from the toolbox, if it has another name than the type
+
+== items | Items and pictures | What everything on the screen is made of. Every type you can see is an [`Item`](#item) and has its properties.
+-- Item | The base of everything that can be seen. By itself it draws nothing and is used to hold others or to take room.
+x  How far it is from the left edge of its parent, in pixels.
+y  How far it is from the top edge of its parent. Down is more.
+z  What lies above what among siblings. More is further to the front. Without it, what comes later in the file.
+width  How wide it is. If it isn't set, `implicitWidth`.
+height  How high it is. If it isn't set, `implicitHeight`.
+implicitWidth  How wide it would like to be, from what is in it. Set it in your own components instead of `width`.
+implicitHeight  How high it would like to be, from what is in it.
+anchors  Ties its edges to those of its parent or a sibling: `anchors.fill: parent`, `anchors.centerIn: parent`, `anchors.left: other.right`, `anchors.margins: 12`.
+left  Its left edge, for the anchors of others. So are `right`, `top`, `bottom`, `horizontalCenter`, `verticalCenter` and `baseline`.
+parent  The item it is in. Setting it moves it to another.
+children  The items in it.
+data  Everything in it, items or not. It's the default property: what is written inside goes here.
+resources  What is in it and isn't an item, such as a `Timer`.
+visibleChildren  Those of the children that can be seen.
+childrenRect  The rectangle around all its children: `childrenRect.width`.
+visible  Whether it is shown, with all that's in it. Reading it says whether it can be seen, so it's false if a parent is hidden.
+opacity  From 0, see-through, to 1. Counts for all that's in it.
+enabled  Whether it reacts to touch, mouse and keys, with all that's in it.
+clip  Whether what sticks out of it is cut off.
+scale  How much larger or smaller it is drawn. 1 is the normal size. Layouts don't notice.
+rotation  By how many degrees it is turned, clockwise.
+transformOrigin  The point that stays where it is when it's scaled or turned.
+transform  A list of `Translate`, `Rotation`, `Scale` and `Matrix4x4`, for more than the simple ones.
+state  The name of the state it is in. Empty for the normal one.
+states  The list of its `State` objects.
+transitions  The list of `Transition` objects for going from one state to another.
+focus  Whether it wants the keyboard. See `activeFocus`.
+activeFocus  Whether it has the keyboard now.
+activeFocusOnTab  Whether the Tab key stops here.
+focusPolicy  By what it gets the keyboard: Tab, a click, the wheel.
+layer  Draws the item into a picture first: `layer.enabled: true`. For effects, and to fade several things as one.
+antialiasing  Whether slanted edges are smoothed.
+smooth  Whether pictures in it are smoothed when they are scaled.
+palette  The colors of the controls in it: `palette.accent`, `palette.windowText`.
+baselineOffset  Where the baseline of its text is.
+containmentMask  An object that says which points belong to it, for hits on shapes that aren't rectangles.
+forceActiveFocus  Gives it the keyboard.
+mapToItem  Where a point of this item is in another one: `mapToItem(other, x, y)`. With `null`, in the window.
+mapFromItem  Where a point of another item is in this one.
+mapToGlobal  Where a point of this item is on the screen.
+mapFromGlobal  Where a point of the screen is in this item.
+childAt  The child at a point, or null.
+contains  Whether a point is inside.
+grabToImage  Takes a picture of it. The function you pass gets the result, with `saveToFile(name)`.
+nextItemInFocusChain  The item the Tab key would go to.
+-- Rectangle | A box with a color or a gradient, with a border and round corners if you like. With `radius: width / 2`, a circle.
+color  What it is filled with: `"white"`, `"#4fb8d8"`, `"transparent"`, `Qt.rgba(1, 0, 0, 0.5)`.
+border  The line around it: `border.width: 1; border.color: "gray"`. It is drawn inside.
+radius  How round the corners are.
+topLeftRadius  The radius of this corner alone. The others are `topRightRadius`, `bottomLeftRadius` and `bottomRightRadius`.
+gradient  A `Gradient` instead of the color, or the number or name of a ready one: `gradient: Gradient.NightFade`.
+-- Gradient | Goes from one color to others. For `Rectangle.gradient`.
+orientation  Whether it goes from top to bottom or from left to right.
+stops  The `GradientStop` objects in it.
+-- GradientStop | A color at a place in a `Gradient`.
+position  Where, from 0, the beginning, to 1.
+color  The color there.
+-- Image | A picture from a file or the web: PNG, JPEG, SVG and others.
+source  The file, beside this one, or an address: `"photo.jpg"`, `"https://…"`.
+status  How far it is: `Image.Loading`, `Image.Ready`, `Image.Error`.
+progress  How much has been loaded, from 0 to 1.
+fillMode  What to do when the picture has other proportions than the item. `Image.PreserveAspectFit` shows all of it, `Image.PreserveAspectCrop` fills the item.
+sourceSize  How large it's loaded. Setting it saves memory with big photos, and makes SVGs sharp.
+sourceClipRect  Loads only this part of it.
+asynchronous  Whether it's loaded in the background, so that nothing stops meanwhile. From the web, it always is.
+cache  Whether it's kept in memory for others with the same source.
+mirror  Whether it's shown from right to left.
+mirrorVertically  Whether it's shown upside down.
+mipmap  Whether it's smoothed better when it's shown much smaller than it is.
+autoTransform  Whether a photo is turned the way the camera noted it.
+horizontalAlignment  Where the picture is in the item, from left to right.
+verticalAlignment  Where the picture is in the item, from top to bottom.
+paintedWidth  How wide the picture is drawn, without the empty sides.
+paintedHeight  How high the picture is drawn.
+retainWhileLoading  Whether the old picture stays until the new one is there.
+colorSpace  The color space it's taken to be in.
+-- AnimatedImage | A picture that moves: GIF or animated WebP. Has all that `Image` has.
+playing  Whether it runs.
+paused  Whether it's held where it is.
+speed  How quickly, 1 being normal.
+currentFrame  The picture it's at.
+frameCount  How many pictures it has.
+loops  How many times it runs.
+finished  It has come to its end.
+-- BorderImage | A picture whose corners keep their size while the middle is stretched. For frames and bubbles.
+<< Image
+border  How wide the parts are that aren't stretched: `border.left: 12`.
+horizontalTileMode  Whether the middle is stretched or repeated from left to right.
+verticalTileMode  Whether the middle is stretched or repeated from top to bottom.
+-- AnimatedSprite | An animation from one picture that has all the frames beside one another.
+<< AnimatedImage
+source  The picture with the frames.
+frameCount  How many frames there are.
+frameWidth  How wide one is.
+frameHeight  How high one is.
+frameRate  How many are shown in a second.
+frameDuration  How long each is shown, in milliseconds, instead of a rate.
+running  Whether it runs.
+loops  How many times.
+interpolate  Whether one frame blends into the next.
+currentFrame  The one it's at.
+start  Begins from the first frame.
+stop  Ends it.
+-- Flipable | An item with a front and a back, like a card. Turn it with a `Rotation` in `transform`.
+front  What's on the front.
+back  What's on the back.
+side  Which one can be seen.
+-- Loader | Makes a part of the interface when it's needed, from a file or a `Component`.
+source  The QML file to load.
+sourceComponent  The `Component` to make, instead of a file.
+active  Whether it should be there. False takes it away again.
+item  What was made: `loader.item.title`.
+status  How far it is: `Loader.Ready`, `Loader.Error`.
+asynchronous  Whether it's made in small steps, so that nothing stops meanwhile.
+progress  How much has been loaded, from 0 to 1.
+loaded  It's there.
+setSource  Loads a file and gives it values from the start: `setSource("Page.qml", { title: "Hi" })`.
+-- FocusScope | An item that remembers which one of those in it has the keyboard. For components with fields in them.
+-- Palette | The colors of a set of controls. Set single ones on a window or an item: `palette.accent: "teal"`.
+window  The background of windows.
+windowText  Text on that.
+base  The background of fields and lists.
+text  Text in fields.
+button  The background of buttons.
+buttonText  Text on buttons.
+accent  The color for what matters.
+highlight  The background of what is selected.
+highlightedText  Text on that.
+placeholderText  The hint in empty fields.
+mid  Used for lines and frames.
+link  Links in texts.
+disabled  The colors of controls that can't be used: `palette.disabled.text`.
+inactive  The colors in windows that aren't in front.
+active  The colors in the window in front.
+-- SystemPalette | The colors of the system the app runs on, to draw your own things with.
+<< Palette
+colorGroup  Whether the active, inactive or disabled ones are given.
+-- SafeArea | How far the camera, round corners and the system's bars reach into an item.
+@margins  The room to leave: `anchors.topMargin: parent.SafeArea.margins.top`.
+@additionalMargins  More of it, for those inside.
+
+== text | Text and fonts | Showing text and writing it, without the frame of a control. Fields with a frame are among the [controls](controls.md).
+-- Text | Text in any font, size and color. For text in the colors of the app, see [`Label`](controls.md#label).
+text  What it says.
+color  Its color.
+font  Its font: `font.pixelSize`, `font.bold`, `font.family`, `font.weight`, `font.italic`, `font.letterSpacing`.
+wrapMode  Where a line may end. `Text.Wrap` breaks between words, or in one if it's too long. Needs a `width`.
+elide  Puts … where the text is cut because the width isn't enough.
+horizontalAlignment  Left, right, centered or justified. Needs a `width`.
+verticalAlignment  Top, middle or bottom. Needs a `height`.
+maximumLineCount  The most lines it shows. With `elide` the last one ends in ….
+lineHeight  The distance of lines, as a factor: 1.3.
+lineHeightMode  Whether `lineHeight` is a factor or in pixels.
+textFormat  How it's read: as it is, or with tags such as `<b>`, or Markdown.
+truncated  Whether some of it doesn't show.
+lineCount  How many lines it has.
+contentWidth  How wide the text is, whatever the width of the item.
+contentHeight  How high the text is.
+padding  Room around the text. `leftPadding` and so on for one side.
+fontSizeMode  Makes the text smaller until it fits: `Text.Fit`. `font.pixelSize` is then the most.
+minimumPixelSize  The least, for `fontSizeMode`.
+style  Raised, sunken, or with an outline.
+styleColor  The color of that.
+linkColor  The color of links.
+hoveredLink  The link the mouse is over.
+renderType  Who draws the letters: Qt, the system, or as curves, which stay sharp when they are scaled.
+baseUrl  Where pictures and links in it are looked for.
+advance  Where the next text would begin, to put one after the other.
+linkActivated  A link was pressed.
+linkHovered  The mouse has gone onto a link, or off it.
+linkAt  The link at a point, or an empty text.
+forceLayout  Lays it out now instead of a moment later.
+-- TextInput | One line to write in, without a frame. [`TextField`](controls.md#textfield) is one with it.
+<< Text
+text  What is written.
+displayText  What is shown, for example dots.
+echoMode  Whether it's shown as it is, as dots, or not at all: `TextInput.Password`.
+validator  What may be written: an `IntValidator`, `DoubleValidator` or `RegularExpressionValidator`.
+inputMask  A pattern for each place: `"00.00.0000"`.
+acceptableInput  Whether it fits the validator and the mask.
+maximumLength  How many letters at most.
+inputMethodHints  What an on-screen keyboard should look like: `Qt.ImhDigitsOnly`, `Qt.ImhEmailCharactersOnly`, `Qt.ImhNoPredictiveText`.
+readOnly  Whether it can only be read and copied.
+cursorPosition  Where the cursor is.
+cursorVisible  Whether the cursor is shown.
+cursorDelegate  What the cursor looks like.
+selectedText  What is selected.
+selectionStart  Where the selection begins.
+selectionEnd  Where the selection ends.
+selectByMouse  Whether the mouse selects.
+selectionColor  The background of what is selected.
+selectedTextColor  The text of what is selected.
+preeditText  What an on-screen keyboard is still composing. It isn't in `text` yet.
+canUndo  Whether there's something to undo.
+canRedo  Whether there's something to redo.
+canPaste  Whether the clipboard has something for it.
+accepted  Return was pressed, and what's written fits.
+editingFinished  Return was pressed, or the keyboard went elsewhere.
+textEdited  Someone wrote, not a script.
+clear  Empties it.
+select  Selects from one place to another.
+selectAll  Selects everything.
+deselect  Selects nothing.
+insert  Puts text at a place.
+remove  Takes the text between two places away.
+copy  Puts the selection on the clipboard.
+cut  Puts the selection on the clipboard and takes it away.
+paste  Puts what's on the clipboard at the cursor.
+undo  Takes the last change back.
+redo  Does it again.
+getText  The text between two places.
+-- TextEdit | Several lines to write in, without a frame. [`TextArea`](controls.md#textarea) is one with it.
+<< TextInput
+text  What is written.
+textFormat  Plain, with tags, or Markdown.
+wrapMode  Where a line may end.
+readOnly  Whether it can only be read and copied. Good for text to select.
+cursorPosition  Where the cursor is.
+cursorRectangle  Where that is, in pixels. To scroll there.
+selectedText  What is selected.
+length  How many letters it has.
+lineCount  How many lines.
+persistentSelection  Whether the selection stays when the keyboard goes elsewhere.
+tabStopDistance  How far the Tab key goes.
+textDocument  The document behind it, for syntax colors from C++.
+textEdited  Someone wrote, not a script.
+editingFinished  The keyboard went elsewhere.
+linkActivated  A link was pressed.
+append  Adds a paragraph at the end.
+clear  Empties it.
+insert  Puts text at a place.
+remove  Takes the text between two places away.
+select  Selects from one place to another.
+selectAll  Selects everything.
+selectWord  Selects the word at the cursor.
+copy  Puts the selection on the clipboard.
+cut  Puts the selection on the clipboard and takes it away.
+paste  Puts what's on the clipboard at the cursor.
+undo  Takes the last change back.
+redo  Does it again.
+getText  The text between two places.
+getFormattedText  The same with its formatting.
+positionAt  The place in the text at a point.
+positionToRectangle  Where a place in the text is, in pixels.
+linkAt  The link at a point.
+-- FontLoader | Loads a font from a file or the web.
+source  The file, a `.ttf` or `.otf`.
+font  The font, for others: `font: loader.font`.
+name  The name of its family.
+status  Whether it's there: `FontLoader.Ready`.
+-- FontMetrics | The measures of a font.
+font  Which one.
+height  How high a line is.
+lineSpacing  From one line to the next.
+ascent  From the baseline up.
+descent  From the baseline down.
+averageCharacterWidth  How wide a letter is on average.
+advanceWidth  How wide a text would be.
+boundingRect  The rectangle a text would fill.
+elidedText  A text, cut to a width with ….
+-- TextMetrics | The measures of one text.
+font  In this font.
+text  This text.
+width  How wide it is.
+height  How high it is.
+advanceWidth  Where the next one would begin.
+elide  Where to cut it.
+elideWidth  At which width.
+elidedText  What is left then.
+boundingRect  The rectangle it fills.
+-- FontInfo | What the system really took for a font you asked for.
+family  The family it took.
+pixelSize  The size.
+fixedPitch  Whether all letters are equally wide.
+-- IntValidator | Lets only whole numbers through. For `validator`.
+bottom  The least.
+top  The most.
+>> Number field
+-- DoubleValidator | Lets only numbers through.
+bottom  The least.
+top  The most.
+decimals  How many places after the point.
+notation  Whether 1e3 is allowed.
+-- RegularExpressionValidator | Lets through what fits a pattern.
+regularExpression  The pattern: `/[A-Z]{2}\d+/`.
+-- TextDocument | The document behind a `TextEdit`.
+source  The file it's from.
+modified  Whether it has changed.
+save  Writes it back.
+saveAs  Writes it to another file.
+-- TextSelection | What is selected in a `TextEdit`, to format it.
+text  The selected text.
+font  Its font. Setting it formats it.
+color  Its color.
+alignment  How its paragraphs are aligned.
+linkTo  Makes it a link.
+
+== layout | Placing things | Three ways to say where things go. **Anchors** tie edges together, see [`Item`](items.md#item). **Positioners** (`Column`, `Row`, `Grid`, `Flow`) put things beside one another and leave their size alone. **Layouts** (`ColumnLayout`, `RowLayout`, `GridLayout`) also stretch them.
+-- Column | Puts things below one another, each at its own size.
+spacing  The room between two.
+padding  The room around all of them. `topPadding` and so on for one side.
+add  How a new one appears, a `Transition`.
+move  How the others make room, a `Transition`.
+populate  How the first ones appear.
+positioningComplete  Everything has its place.
+forceLayout  Places them now instead of a moment later.
+-- Row | Puts things beside one another, each at its own size.
+layoutDirection  From left to right, or from right to left.
+-- Grid | Puts things in rows and columns, each at its own size.
+columns  How many beside one another. 4, if you don't say.
+rows  How many below one another.
+columnSpacing  The room between columns.
+rowSpacing  The room between rows.
+flow  Whether it fills the rows first, or the columns.
+horizontalItemAlignment  Where a thing is in a cell that's too wide.
+verticalItemAlignment  Where a thing is in a cell that's too high.
+layoutDirection  From left to right, or from right to left.
+-- Flow | Puts things beside one another, and goes on in the next line when the width is used up. Like words in a text.
+flow  From left to right, or from top to bottom.
+layoutDirection  From left to right, or from right to left.
+-- Positioner | Tells an item in one of the four where it is among the others.
+@index  Its number, from 0.
+@isFirstItem  Whether it's the first.
+@isLastItem  Whether it's the last.
+-- ColumnLayout | Puts things below one another and shares the room among them. How, each of them says itself with [`Layout`](#layout).
+spacing  The room between two.
+uniformCellSizes  Whether all get the same height.
+layoutDirection  From left to right, or from right to left.
+-- RowLayout | Puts things beside one another and shares the room among them.
+<< ColumnLayout
+-- GridLayout | Rows and columns that share the room.
+<< ColumnLayout
+columns  How many beside one another.
+rows  How many below one another, if it's filled by columns.
+columnSpacing  The room between columns.
+rowSpacing  The room between rows.
+flow  Whether it fills the rows first, or the columns.
+uniformCellWidths  Whether all columns are equally wide.
+uniformCellHeights  Whether all rows are equally high.
+-- StackLayout | Things on top of each other, of which one shows. For pages with tabs.
+currentIndex  Which one.
+count  How many there are.
+itemAt  The one with a number.
+@index  Its number, for the pages in it.
+@isCurrentItem  Whether it's the one that shows.
+-- FlexboxLayout | Like flexbox in web pages.
+direction  Which way it goes.
+wrap  Whether it goes on in another line.
+justifyContent  How the room is shared along the way.
+alignItems  Where things are across the way.
+alignContent  Where the lines are, if there are several.
+gap  The room between things.
+@alignSelf  Where this one is across the way.
+-- Layout | What a thing in a layout says about itself. It's written in that thing: `Layout.fillWidth: true`.
+@fillWidth  Whether it takes the room that's left.
+@fillHeight  Whether it takes the height that's left.
+@preferredWidth  How wide it would like to be. Without it, its `implicitWidth`.
+@preferredHeight  How high it would like to be.
+@minimumWidth  Never less than that.
+@minimumHeight  Never lower than that.
+@maximumWidth  Never more than that.
+@maximumHeight  Never higher than that.
+@alignment  Where it is in its cell: `Qt.AlignHCenter`, `Qt.AlignRight | Qt.AlignVCenter`.
+@margins  Room around it. `Layout.topMargin` and so on for one side.
+@row  Its row in a `GridLayout`, if you don't want the order in the file.
+@column  Its column.
+@rowSpan  How many rows it goes over.
+@columnSpan  How many columns it goes over.
+@horizontalStretchFactor  How much of the free room it gets, compared to others.
+-- LayoutItemProxy | Stands for an item that is elsewhere, so that one item can be in two layouts and show in the one that's visible.
+target  The item it stands for.
+-- SplitView | Things with a handle between them, to be moved by hand.
+orientation  Beside one another or below.
+handle  What the handle looks like.
+resizing  Whether someone is moving it.
+saveState  What the handles look like now, to keep it.
+restoreState  Puts them back that way.
+@preferredWidth  How wide a part begins. So with `preferredHeight`.
+@minimumWidth  How small it can be made.
+@maximumWidth  How large it can be made.
+@fillWidth  Whether it takes what the others leave.
+-- SplitHandle | Tells the handle of a `SplitView` what is happening to it.
+@hovered  Whether the mouse is over it.
+@pressed  Whether it's being moved.
+-- Flickable | A surface larger than its window, to move with a finger or the wheel. Set `contentWidth` and `contentHeight`.
+contentWidth  How wide the surface is.
+contentHeight  How high the surface is.
+contentX  How far it's moved, from left to right. Setting it scrolls.
+contentY  How far it's moved down.
+contentItem  The surface itself.
+flickableDirection  Which ways it can be moved.
+interactive  Whether it can be moved by hand.
+boundsBehavior  What happens at the end: stops, or goes a bit further and swings back.
+topMargin  Room before the content. So with the other sides.
+moving  Whether it's moving, by hand or after a flick.
+dragging  Whether a finger is moving it.
+flicking  Whether it's gliding after a flick.
+atYBeginning  Whether it's at the top.
+atYEnd  Whether it's at the bottom.
+atXBeginning  Whether it's at the left end.
+atXEnd  Whether it's at the right end.
+visibleArea  Which part shows, from 0 to 1. For your own scroll bars.
+flickDeceleration  How quickly it slows down.
+maximumFlickVelocity  How fast it can get.
+pressDelay  How long it waits before what's in it gets a press.
+pixelAligned  Whether it only moves by whole pixels.
+rebound  How it swings back, a `Transition`.
+movementStarted  It has begun to move.
+movementEnded  It has come to rest.
+flickStarted  It was let go in motion.
+flickEnded  That is over.
+flick  Gives it a push.
+returnToBounds  Brings it back if it's beyond the end.
+-- ScrollView | A `Flickable` with scroll bars around one thing, such as a long text.
+effectiveScrollBarWidth  How much room its bar takes.
+effectiveScrollBarHeight  How much room the lower one takes.
+-- ScrollBar | A bar to scroll with. Put it into a `Flickable` or a list: `ScrollBar.vertical: ScrollBar {}`.
+@vertical  The bar at the side.
+@horizontal  The bar at the bottom.
+policy  Whether it's always there, never, or when needed.
+position  Where it is, from 0 to 1.
+size  How large the handle is, from 0 to 1.
+active  Whether it's in use, and should be seen.
+interactive  Whether it can be pulled.
+orientation  Which way it goes.
+stepSize  How far one step goes.
+increase  One step on.
+decrease  One step back.
+-- ScrollIndicator | A thin line that only shows where one is. Used like `ScrollBar`.
+<< ScrollBar
+@vertical  The one at the side.
+@horizontal  The one at the bottom.
+position  Where it is, from 0 to 1.
+size  How large it is, from 0 to 1.
+active  Whether it should be seen.
+
+== controls | Buttons and fields | The controls for doing something, choosing and writing. They are in `QtQuick.Controls`. How they look depends on the [style](javascript.md#styles-of-the-controls).
+-- Control | The base of the controls. Any of them has a `background` and a `contentItem` that you can replace.
+background  What is drawn behind it. Replace it for another look.
+contentItem  What it shows, such as its text.
+padding  Room between its edge and the content. `leftPadding`, `horizontalPadding` and so on for single sides.
+topInset  Room between its edge and the background. So with the other sides.
+spacing  Room between its parts, such as a check mark and its text.
+availableWidth  The width without the padding.
+availableHeight  The height without the padding.
+font  The font in it, and in the controls inside it.
+hovered  Whether the mouse is over it.
+hoverEnabled  Whether it cares.
+visualFocus  Whether it has the keyboard because of the Tab key, and should show that.
+focusReason  Why it has the keyboard.
+wheelEnabled  Whether it reacts to the wheel.
+locale  How it writes numbers and dates.
+mirrored  Whether it's laid out from right to left.
+-- AbstractButton | What all buttons have in common, check boxes and list rows included.
+text  What it says.
+icon  A picture beside the text: `icon.source`, `icon.color`, `icon.width`.
+display  Whether the icon, the text or both show.
+action  An `Action` that says what it does, and that others can share.
+checkable  Whether it stays down until it's pressed again.
+checked  Whether it's down, or has its check mark.
+down  Whether it looks pressed.
+pressed  Whether a finger or the mouse is on it.
+autoExclusive  Whether only one of its siblings can be checked.
+autoRepeat  Whether it clicks again and again while it's held.
+autoRepeatDelay  After how many milliseconds that begins.
+autoRepeatInterval  And how often then.
+indicator  The box, the circle or the switch. Replace it for another look.
+clicked  It was pressed and let go.
+pressAndHold  It's been held for a while.
+doubleClicked  It was pressed twice.
+toggled  Someone has checked or unchecked it, not a script.
+click  Does what a click does.
+toggle  Checks or unchecks it.
+-- Button | Something to press.
+highlighted  Whether it's the one that matters most.
+flat  Whether it has no background until it's touched.
+-- RoundButton | A round one.
+radius  How round.
+-- ToolButton | A small one for a `ToolBar`.
+-- DelayButton | Has to be held down before it does something.
+delay  For how many milliseconds.
+progress  How far it is, from 0 to 1.
+activated  It was held long enough.
+-- CheckBox | Yes or no. Several of them are independent.
+checkState  Unchecked, checked, or in between: `Qt.PartiallyChecked`.
+tristate  Whether there is an in between.
+nextCheckState  A function that says what comes next.
+-- RadioButton | One of a few. Those with the same parent belong together.
+>> Radio buttons
+-- Switch | On or off, with an effect at once.
+position  Where its knob is, from 0 to 1.
+-- ButtonGroup | Buttons of which one can be checked, wherever they are.
+buttons  The ones in it: `buttons: column.children`.
+checkedButton  The one that's checked.
+exclusive  Whether only one can be.
+checkState  All of them, some or none. For a check box above others.
+clicked  One of them was clicked.
+@group  The group a button belongs to: `ButtonGroup.group: sizes`.
+-- Action | Something one can do, with a name and a key. A menu, a button and a key can share it.
+text  What it's called.
+icon  Its picture.
+shortcut  Its key: `"Ctrl+S"` or `StandardKey.Save`.
+enabled  Whether it can be done now. All that use it follow.
+checkable  Whether it can be on or off.
+checked  Whether it's on.
+triggered  Do it.
+toggled  It was switched on or off.
+trigger  Does it.
+-- ActionGroup | Actions of which one can be on.
+actions  The ones in it.
+checkedAction  The one that's on.
+exclusive  Whether only one can be.
+triggered  One of them was used.
+-- TextField | One line to write in, with a frame. It has everything that [`TextInput`](text.md#textinput) has.
+placeholderText  The hint while it's empty.
+placeholderTextColor  Its color.
+background  The frame. Replace it for another look.
+pressAndHold  It was held for a while.
+-- TextArea | Several lines to write in. It has everything that [`TextEdit`](text.md#textedit) has. Put it into a `ScrollView`.
+<< TextField
+placeholderText  The hint while it's empty.
+placeholderTextColor  Its color.
+background  The frame. Replace it for another look.
+@flickable  Ties it to a `Flickable`: `TextArea.flickable: TextArea { … }`.
+-- SearchField | A field to search, with a magnifying glass and a cross.
+<< TextField
+text  What is searched for.
+placeholderText  The hint while it's empty.
+suggestionModel  What to suggest while someone writes.
+textRole  Which part of a suggestion is its text.
+live  Whether it searches with each letter.
+searchTriggered  Search for this now.
+textEdited  Someone wrote.
+clearButtonPressed  The cross was pressed.
+-- ComboBox | One of many, from a list that opens.
+model  What there is to choose from: a list of texts, a `ListModel`, a number.
+currentIndex  The number of the chosen one, from 0. -1 for none.
+currentText  Its text.
+currentValue  Its value, by `valueRole`.
+textRole  Which part of an entry is shown.
+valueRole  Which part of an entry is its value.
+displayText  What it says. Usually `currentText`.
+editable  Whether one can write something else.
+editText  What was written.
+count  How many there are.
+delegate  What a row in the list looks like.
+popup  The list that opens.
+implicitContentWidthPolicy  Whether it makes itself as wide as its longest entry.
+activated  Someone chose one.
+accepted  Something was written, and Return pressed.
+find  The number of a text, or -1.
+indexOfValue  The number of a value, or -1.
+textAt  The text with a number.
+valueAt  The value with a number.
+-- Slider | A value in a range.
+from  Where it begins.
+to  Where it ends.
+value  Where it is.
+stepSize  Only multiples of this, together with `snapMode`.
+snapMode  Whether it jumps from step to step.
+live  Whether `value` follows the finger, or changes when it's let go.
+position  The same from 0 to 1.
+visualPosition  The same for drawing, when it goes from right to left.
+orientation  Lying or standing.
+pressed  Whether someone is moving it.
+handle  The knob. Replace it for another look.
+moved  Someone has moved it.
+increase  One step more.
+decrease  One step less.
+-- RangeSlider | From one value to another.
+first  The lower knob: `first.value`, `first.position`, `first.handle`.
+second  The upper one.
+from  Where it begins.
+to  Where it ends.
+stepSize  Only multiples of this.
+snapMode  Whether it jumps from step to step.
+live  Whether the values follow the finger.
+orientation  Lying or standing.
+setValues  Sets both at once.
+-- SpinBox | A whole number with plus and minus.
+value  The number.
+from  The least. 0, if you don't say.
+to  The most. 99, if you don't say.
+stepSize  How much a press adds.
+editable  Whether it can be written.
+wrap  Whether it goes on at the other end.
+textFromValue  A function that makes the text, for units or names.
+valueFromText  The way back.
+displayText  What it says.
+valueModified  Someone changed it.
+increase  One step more.
+decrease  One step less.
+-- DoubleSpinBox | The same with places after the point.
+<< SpinBox
+value  The number.
+from  The least.
+to  The most.
+decimals  How many places after the point.
+stepSize  How much a press adds.
+editable  Whether it can be written.
+valueModified  Someone changed it.
+-- Dial | A knob to turn.
+<< Slider
+value  Where it is.
+from  Where it begins.
+to  Where it ends.
+stepSize  Only multiples of this.
+snapMode  Whether it jumps from step to step.
+startAngle  At which angle it begins.
+endAngle  At which angle it ends.
+angle  The angle it's at.
+position  The same from 0 to 1.
+wrap  Whether it can be turned over the end.
+inputMode  Whether it's turned in circles or pushed up and down.
+moved  Someone has turned it.
+-- Tumbler | A wheel to spin, as for times.
+model  What's on it.
+currentIndex  Which one is in the middle.
+visibleItemCount  How many can be seen.
+wrap  Whether it goes round and round.
+delegate  What an entry looks like.
+moving  Whether it's spinning.
+@displacement  How far an entry is from the middle. To fade it.
+-- MonthGrid | The days of a month.
+month  Which one, from 0 for January.
+year  Of which year.
+delegate  What a day looks like. It gets `model.day`, `model.date`, `model.today`.
+clicked  A day was pressed.
+>> Calendar
+-- DayOfWeekRow | The names of the days above a `MonthGrid`.
+delegate  What a name looks like.
+-- WeekNumberColumn | The numbers of the weeks beside a `MonthGrid`.
+month  Of which month.
+year  Of which year.
+-- CalendarModel | Months, one after the other, for a list of `MonthGrid`s.
+from  The first date.
+to  The last date.
+monthAt  The month with a number.
+yearAt  The year of it.
+indexOf  The number for a date.
+-- Label | Text in the font and the color of the app. It has everything that [`Text`](text.md#text) has.
+background  Something behind the text.
+-- ProgressBar | How far it is.
+value  How far.
+from  Where it begins. 0, if you don't say.
+to  Where it ends. 1, if you don't say.
+indeterminate  Whether one can't know, and it only moves.
+position  The same from 0 to 1.
+-- BusyIndicator | It takes a while.
+running  Whether it turns.
+-- PageIndicator | A dot for each page.
+count  How many.
+currentIndex  Which one is lit.
+interactive  Whether they can be pressed.
+delegate  What a dot looks like.
+>> SwipeView with dots
+-- ToolSeparator | A line between things in a `ToolBar`.
+orientation  Lying or standing.
+
+== pages | Windows, pages, menus and dialogs | What holds the rest together.
+-- Window | A window. On a phone there's one that fills the screen.
+visible  Whether it's there. A window begins hidden: `visible: true`.
+title  What its title bar says.
+width  Its width. On a phone it's the screen's.
+height  Its height.
+minimumWidth  How small it can be made. So with the height and the maximum.
+color  Its background.
+visibility  Normal, minimized, maximized, or over the whole screen.
+flags  What kind of window: `Qt.FramelessWindowHint`, `Qt.WindowStaysOnTopHint`.
+modality  Whether others wait until it's closed.
+active  Whether it's in front.
+activeFocusItem  The item with the keyboard.
+transientParent  The window it belongs to.
+opacity  How see-through it is.
+closing  Someone wants to close it. `close.accepted = false` keeps it open.
+show  Shows it.
+showFullScreen  Shows it over the whole screen.
+showMaximized  Shows it as large as there is room.
+showMinimized  Puts it away.
+showNormal  Shows it at its size.
+close  Closes it.
+hide  Hides it.
+raise  Puts it above the others.
+requestActivate  Asks for the keyboard.
+startSystemMove  Lets the system move it with the mouse, for windows without a frame.
+@window  The window an item is in: `Window.window`.
+@width  The width of that window.
+@height  The height of that window.
+@active  Whether that window is in front.
+-- ApplicationWindow | A window with places for a menu, a title bar and a bar at the bottom. Most apps begin with one.
+header  The bar at the top, often a `ToolBar`.
+footer  The bar at the bottom, often a `TabBar`.
+menuBar  The menu bar.
+background  What is behind it all.
+contentItem  What is between the bars.
+font  The font for all controls in it.
+palette  The colors for all controls in it.
+locale  How controls write numbers and dates.
+@window  The window an item is in.
+-- Pane | A background in the color of the app, with some room at the edges.
+contentWidth  How wide the content is.
+contentHeight  How high the content is.
+-- Frame | A `Pane` with a line around it.
+-- GroupBox | A `Frame` with a title.
+title  What it says.
+label  The title itself. Replace it for another look.
+-- Page | A page with a title and its own bars.
+title  Its title. Others can show it: `stack.currentItem.title`.
+header  The bar at its top.
+footer  The bar at its bottom.
+-- Container | What `TabBar`, `SwipeView` and others have in common: things in it can be counted and changed.
+count  How many are in it.
+currentIndex  Which one is chosen.
+currentItem  That one.
+addItem  Adds one at the end.
+insertItem  Adds one at a place.
+moveItem  Moves one.
+removeItem  Takes one out and throws it away.
+takeItem  Takes one out and gives it to you.
+itemAt  The one with a number.
+incrementCurrentIndex  Goes on to the next.
+decrementCurrentIndex  Goes back to the one before.
+-- StackView | Pages on each other. `push` puts one on top, `pop` takes it off.
+initialItem  The first page.
+currentItem  The page on top.
+depth  How many there are.
+empty  Whether there are none.
+busy  Whether one is just coming or going.
+pushEnter  How a new page comes, a `Transition`. `pushExit` is how the one below goes.
+popEnter  How the page below comes back. `popExit` is how the upper one goes.
+push  Puts a page on top, with values if you like: `push("Page.qml", { title: "Hi" })`.
+pop  Takes the upper page off. With a page as argument, all above it. With `null`, all but the first.
+replace  Puts another page in place of the upper one.
+clear  Takes all of them away.
+find  Looks for a page with a function.
+get  The page with a number.
+@index  The number of a page, from 0.
+@status  Whether a page is there, coming or going.
+@view  The `StackView` a page is in.
+@visible  Whether a page shows, even below others.
+-- SwipeView | Pages beside one another, to swipe through.
+interactive  Whether they can be swiped.
+orientation  Beside one another or below.
+@index  The number of a page.
+@isCurrentItem  Whether it's the one that shows.
+@isNextItem  Whether it comes next.
+@isPreviousItem  Whether it was before.
+@view  The `SwipeView` a page is in.
+>> SwipeView with dots
+-- TabBar | A bar of tabs. Tie its `currentIndex` to a `SwipeView` or a `StackLayout`.
+position  Whether it's at the top or the bottom. Styles draw it accordingly.
+@index  The number of a tab.
+@tabBar  The bar a tab is in.
+>> TabBar with pages
+-- TabButton | One tab.
+-- ToolBar | A bar with a title and buttons.
+position  Whether it's at the top or the bottom.
+-- Popup | Something above everything else in the window, that closes when one presses beside it.
+visible  Whether it's open.
+opened  Whether it's open and has come to rest.
+modal  Whether nothing else can be used while it's open.
+dim  Whether the rest gets darker.
+closePolicy  What closes it: a press outside, Escape, or only a script.
+anchors  Only `anchors.centerIn` works, with its parent or `Overlay.overlay`.
+parent  The item its place is counted from.
+margins  How close it may get to the edges of the window.
+padding  Room between its edge and the content.
+background  What's behind it. Replace it for another look.
+contentItem  What it shows.
+enter  How it appears, a `Transition`.
+exit  How it goes.
+focus  Whether it wants the keyboard when it's open.
+popupType  Whether it's drawn in the window, in one of its own, or by the system.
+aboutToShow  It's about to open.
+aboutToHide  It's about to close.
+opened()  It is open.
+closed  It is closed.
+open  Opens it.
+close  Closes it.
+-- Dialog | A `Popup` with a title and buttons.
+title  Its title.
+standardButtons  The buttons: `Dialog.Ok | Dialog.Cancel`.
+header  Its title bar.
+footer  Its bar of buttons.
+result  Whether it was accepted or rejected.
+accepted  *OK*, *Yes*, *Save* or the like was pressed.
+rejected  *Cancel*, *No* or the like was pressed, or Escape.
+applied  *Apply* was pressed.
+discarded  *Discard* was pressed.
+accept  Closes it as *OK* does.
+reject  Closes it as *Cancel* does.
+done  Closes it with a result.
+standardButton  One of its buttons, to change it: `standardButton(Dialog.Ok).enabled = false`.
+-- DialogButtonBox | A bar of buttons in the order the system has them.
+<< Dialog
+standardButtons  Which ones.
+alignment  Where they are.
+accepted  One that agrees was pressed.
+rejected  One that refuses was pressed.
+clicked  Any of them was pressed.
+@buttonRole  What a button of your own means there: `DialogButtonBox.AcceptRole`.
+-- Drawer | A panel that slides in from an edge.
+edge  From which: `Qt.LeftEdge`, `Qt.BottomEdge`.
+position  How far it's out, from 0 to 1.
+interactive  Whether it can be pulled out with a finger.
+dragMargin  How close to the edge that has to begin.
+-- Menu | A menu. `popup()` opens it at the mouse.
+title  What it's called in a `MenuBar`, or in another menu.
+count  How many entries it has.
+currentIndex  Which one is chosen.
+cascade  Whether menus in it open beside it.
+popup  Opens it at the mouse, or at a place.
+dismiss  Closes it, and the ones it's in.
+addItem  Adds an entry.
+addAction  Adds an entry for an `Action`.
+addMenu  Adds a menu to it.
+insertItem  Adds an entry at a place.
+removeItem  Takes an entry out.
+itemAt  The entry with a number.
+-- MenuItem | An entry in a `Menu`.
+<< MenuBarItem
+triggered  It was chosen.
+highlighted  Whether it's the current one.
+subMenu  The menu it opens.
+menu  The menu it's in.
+-- MenuSeparator | A line between entries.
+-- MenuBar | A bar of menus. On a Mac it's the one at the top of the screen.
+menus  The menus in it.
+addMenu  Adds one.
+-- MenuBarItem | One title in a `MenuBar`.
+menu  The menu it opens.
+triggered  It was chosen.
+-- ContextMenu | A menu that opens with the right mouse button, or by holding.
+@menu  Which one: `ContextMenu.menu: Menu { … }`.
+@requested  Someone wants it, at this place.
+-- ToolTip | A hint. Usually written on another control: `ToolTip.text: "…"; ToolTip.visible: hovered`.
+text  What it says.
+delay  After how many milliseconds it comes.
+timeout  After how many it goes.
+show  Shows it with a text.
+hide  Hides it.
+@text  What it says.
+@visible  Whether it's shown.
+@delay  After how many milliseconds it comes.
+@timeout  After how many it goes.
+-- Overlay | The layer all popups are in.
+@overlay  The layer itself: `anchors.centerIn: Overlay.overlay`.
+@modal  What darkens the rest behind a modal popup.
+@modeless  The same for one that isn't modal.
+-- FileDialog | The system's window for choosing a file. In `QtQuick.Dialogs`.
+title  What its title bar says.
+visible  Whether it's open.
+result  Whether something was chosen.
+accepted  Something was chosen.
+rejected  It was closed without.
+open  Opens it.
+close  Closes it.
+fileMode  One file, several, or a name to save as.
+nameFilters  The kinds of files: `["Pictures (*.png *.jpg)"]`.
+currentFolder  Where it begins.
+selectedFile  What was chosen.
+selectedFiles  If it was several.
+defaultSuffix  Added to a name without one.
+acceptLabel  What its button says.
+>> FileDialog
+-- FolderDialog | The same for a folder.
+<< FileDialog
+currentFolder  Where it begins.
+selectedFolder  What was chosen.
+-- ColorDialog | The system's window for choosing a color.
+<< FileDialog
+selectedColor  The color.
+options  Whether it has transparency: `ColorDialog.ShowAlphaChannel`.
+-- FontDialog | The system's window for choosing a font.
+<< FileDialog
+currentFont  The one it begins with.
+selectedFont  What was chosen.
+-- MessageDialog | The system's window for a message or a question.
+<< FileDialog
+text  What it says.
+informativeText  More, in small print.
+detailedText  Even more, when asked for.
+buttons  The buttons: `MessageDialog.Yes | MessageDialog.No`.
+buttonClicked  One was pressed.
+
+== lists | Lists and their data | A list has a **model**, the data, and a **delegate**, the pattern for one row. It only makes the rows that can be seen, so it may have thousands.
+-- ItemView | What `ListView` and `GridView` have in common.
+model  The data: a number, a list of texts or objects, a `ListModel`, or a model from C++.
+delegate  The pattern for one entry. It gets `index`, and `modelData` or the parts of the entry, as `required property`.
+count  How many entries there are.
+currentIndex  Which one is the current one.
+currentItem  The row of it.
+highlight  What marks the current one.
+highlightFollowsCurrentItem  Whether it moves there by itself.
+highlightMoveDuration  How long that takes, in milliseconds.
+header  Something before the first entry.
+footer  Something after the last.
+cacheBuffer  How many pixels beyond the edge rows are kept ready.
+reuseItems  Whether rows are used again for other entries. Quicker, but they keep what was in them.
+layoutDirection  From left to right, or from right to left.
+verticalLayoutDirection  From top to bottom, or from bottom to top, as in a chat.
+keyNavigationEnabled  Whether the arrow keys move the current one.
+keyNavigationWraps  Whether they go on at the other end.
+add  How a new entry comes, a `Transition`.
+remove  How one goes.
+move  How one changes its place.
+displaced  How the others make room.
+populate  How the first ones come.
+positionViewAtIndex  Scrolls to an entry: `positionViewAtIndex(5, ListView.Center)`.
+positionViewAtBeginning  Scrolls to the top.
+positionViewAtEnd  Scrolls to the bottom.
+itemAtIndex  The row of an entry, or null if it isn't made.
+indexAt  The number of the entry at a point.
+itemAt  The row at a point.
+forceLayout  Places the rows now.
+-- ListView | Rows below one another, or beside.
+spacing  The room between rows.
+orientation  Below one another, or beside.
+section  Groups with headings: `section.property: "kind"`, `section.delegate: Label { … }`.
+currentSection  The group at the top.
+snapMode  Whether it stops at whole rows, or goes one at a time, for pages.
+headerPositioning  Whether the header scrolls away or stays.
+footerPositioning  The same for the footer.
+incrementCurrentIndex  Goes on to the next.
+decrementCurrentIndex  Goes back to the one before.
+@view  The list a row is in: `width: ListView.view.width`.
+@isCurrentItem  Whether a row is the current one.
+@section  The group a row is in.
+@previousSection  The group of the row before.
+@nextSection  The group of the row after.
+@delayRemove  Keeps a row a while longer when it's removed. For animations.
+>> ListView with data
+-- GridView | Tiles, all of one size.
+cellWidth  How wide a tile is, with its margins.
+cellHeight  How high a tile is.
+flow  Whether it fills the rows first, or the columns.
+snapMode  Whether it stops at whole rows.
+moveCurrentIndexLeft  Goes one to the left. So with `Right`, `Up` and `Down`.
+@view  The grid a tile is in: `GridView.view.cellWidth`.
+@isCurrentItem  Whether a tile is the current one.
+-- TableView | Rows and columns of cells. For large tables; it only makes what can be seen.
+model  The data. A plain list has one column; for more, a model from C++.
+delegate  What a cell looks like. It gets `row` and `column`. It needs an `implicitWidth` and `implicitHeight`.
+rows  How many rows.
+columns  How many columns.
+columnWidthProvider  A function that gives the width of a column.
+rowHeightProvider  A function that gives the height of a row.
+columnSpacing  The room between columns.
+rowSpacing  The room between rows.
+alternatingRows  Whether every other row has another color.
+resizableColumns  Whether columns can be pulled wider.
+resizableRows  Whether rows can be pulled higher.
+selectionModel  An `ItemSelectionModel` that keeps what's selected.
+selectionBehavior  Whether cells, rows or columns are selected.
+editTriggers  What begins editing a cell.
+syncView  Another table whose size and place this one follows. For headings.
+currentRow  The row of the current cell.
+currentColumn  The column of the current cell.
+topRow  The first row that shows. So with `bottomRow`, `leftColumn` and `rightColumn`.
+positionViewAtCell  Scrolls to a cell.
+positionViewAtRow  Scrolls to a row.
+cellAtPosition  The cell at a point.
+itemAtCell  What was made for a cell.
+forceLayout  Places the cells again, after a width has changed.
+@view  The table a cell is in.
+@editDelegate  What a cell looks like while it's edited.
+-- TreeView | A table whose rows open and close.
+rootIndex  Where the tree begins.
+expand  Opens a row.
+collapse  Closes a row.
+toggleExpanded  Opens or closes it.
+expandRecursively  Opens a row and all in it.
+isExpanded  Whether a row is open.
+expanded  A row was opened.
+collapsed  A row was closed.
+-- HorizontalHeaderView | The headings above a `TableView`. `syncView` is the table they belong to.
+textRole  Which part of the data they show.
+movableColumns  Whether columns can be moved by pulling at the headings.
+-- VerticalHeaderView | The headings at the side of a `TableView`. `syncView` is the table they belong to.
+movableRows  Whether rows can be moved by pulling at the headings.
+-- PathView | Entries along a curve, for carousels and wheels.
+<< ListView
+model  The data.
+delegate  The pattern for one entry.
+path  The curve, a `Path`.
+pathItemCount  How many can be seen at a time.
+currentIndex  Which one is the current one.
+offset  How far it has been turned.
+snapMode  Whether it stops at whole entries.
+preferredHighlightBegin  Where the current one goes, from 0 to 1.
+preferredHighlightEnd  To where that reaches.
+highlightRangeMode  Whether the current one has to stay there.
+interactive  Whether it can be moved by hand.
+moving  Whether it's moving.
+incrementCurrentIndex  Goes on to the next.
+decrementCurrentIndex  Goes back to the one before.
+@isCurrentItem  Whether an entry is the current one.
+@onPath  Whether an entry is on the curve now.
+@view  The view it's in.
+-- Repeater | Makes the same thing once for each entry, all of them at once. For a few dozen; for more, a `ListView`.
+model  The data, or simply how many.
+delegate  The pattern. It can also just be written inside.
+count  How many there are.
+itemAt  The one with a number.
+itemAdded  One was made.
+itemRemoved  One was taken away.
+-- ListModel | Data for a list, to change while the app runs. In Facet, rows added by the running app don't survive an edit; see [the manual](../MANUAL.md#what-stays).
+count  How many entries it has.
+dynamicRoles  Whether entries may have different parts. Slower.
+append  Adds one at the end: `append({ name: "Ada" })`.
+insert  Adds one at a place.
+get  The one with a number: `get(0).name`.
+set  Changes several parts of one.
+setProperty  Changes a part of one: `setProperty(0, "name", "Grace")`.
+move  Moves some.
+remove  Takes one out, or several.
+clear  Takes all out.
+-- ListElement | An entry written into a `ListModel`. You name its parts yourself. Only plain values, no calculations.
+>> ListModel
+-- ItemDelegate | A row with a text and an icon, to press.
+highlighted  Whether it's marked as the current one.
+>> ListView
+-- CheckDelegate | A row with a check mark.
+checkState  Unchecked, checked, or in between.
+tristate  Whether there is an in between.
+-- RadioDelegate | A row of which one can be chosen.
+-- SwitchDelegate | A row with a switch.
+<< Switch
+position  Where its knob is, from 0 to 1.
+-- SwipeDelegate | A row to swipe aside, with something behind it.
+swipe  What's behind: `swipe.right`, `swipe.left`, `swipe.behind`. `swipe.position` says how far, `swipe.close()` brings it back, `swipe.onCompleted` runs when it's all the way.
+@clicked  Something behind it was pressed.
+@pressed  Whether something behind it is pressed.
+>> Swipe to delete
+-- TableViewDelegate | A cell with the look of the style.
+current  Whether it's the current cell.
+selected  Whether it's selected.
+editing  Whether it's being edited.
+tableView  The table it's in.
+-- TreeViewDelegate | A cell of a `TreeView`, with the arrow to open it.
+expanded  Whether it's open.
+hasChildren  Whether there's something in it.
+depth  How deep it is.
+indentation  How far each level is moved in.
+current  Whether it's the current cell.
+selected  Whether it's selected.
+-- SortFilterProxyModel | Shows another model sorted, and only what fits. New in Qt 6.10.
+model  The model with the data.
+filters  Which entries fit, for example a `ValueFilter`.
+sorters  How they're sorted, for example a `RoleSorter`.
+invalidate  Looks at everything again.
+-- ValueFilter | Lets through entries of which a part has a certain value.
+roleName  Which part.
+value  Which value.
+-- RangeFilter | Lets through entries of which a part is in a range.
+roleName  Which part.
+minimum  From.
+maximum  To.
+-- RegExpFilter | Lets through entries of which a part fits a pattern.
+roleName  Which part.
+regExp  The pattern: `/^A/i`.
+-- FunctionFilter | Lets through what a function says.
+-- AllOfFilter | Lets through what fits all the filters in it.
+filters  Those.
+-- AnyOfFilter | Lets through what fits one of the filters in it.
+<< AllOfFilter
+-- RoleSorter | Sorts by a part of the entries.
+roleName  Which part.
+sortOrder  Up or down: `Qt.DescendingOrder`.
+priority  Which sorter counts first, if there are several.
+-- StringSorter | Sorts texts the way people do.
+<< RoleSorter
+caseSensitivity  Whether capitals matter.
+numericMode  Whether 10 comes after 9.
+ignorePunctuation  Whether signs don't matter.
+-- FunctionSorter | Sorts as a function says.
+<< RoleSorter
+-- DelegateModel | A model that already has its delegate. To filter, group or move rows by hand.
+model  The data.
+delegate  The pattern for one entry.
+items  All entries.
+groups  Groups of your own.
+filterOnGroup  Shows only one group.
+@itemsIndex  The number among all entries.
+-- DelegateModelGroup | A group of entries in a `DelegateModel`.
+name  What it's called.
+includeByDefault  Whether new entries are in it.
+count  How many it has.
+get  The one with a number.
+move  Moves some.
+remove  Takes some out.
+-- DelegateChooser | Another delegate for each kind of entry.
+role  The part of an entry that says which.
+choices  The `DelegateChoice` objects.
+-- DelegateChoice | One of them.
+roleValue  For entries with this value.
+row  Or for this row.
+column  Or for this column.
+index  Or for this number.
+delegate  The pattern.
+-- ObjectModel | A model made of items that are written down one by one.
+count  How many.
+append  Adds one.
+get  The one with a number.
+insert  Adds one at a place.
+move  Moves one.
+remove  Takes one out.
+clear  Takes all out.
+-- Instantiator | Like `Repeater` for things that aren't items, such as menu entries.
+model  The data, or simply how many.
+delegate  The pattern.
+active  Whether they should be there.
+count  How many there are.
+objectAt  The one with a number.
+objectAdded  One was made.
+objectRemoved  One was taken away.
+-- ItemSelectionModel | Keeps what is selected in a table or a tree.
+model  Of which data.
+currentIndex  The current entry.
+hasSelection  Whether something is selected.
+selectedIndexes  What is selected.
+select  Selects something.
+clear  Selects nothing.
+isSelected  Whether one is selected.
+-- SelectionRectangle | Lets cells of a table be selected by pulling a rectangle.
+target  The table.
+selectionMode  Whether it begins at once or after holding.
+active  Whether there is one.
+-- ViewTransition | Tells the transitions of a list which row they are about.
+@index  The number of the row.
+@destination  Where it goes.
+@targetIndexes  The numbers of all that change.
+
+== touch | Touch, mouse and keys | **Handlers** (`TapHandler`, `DragHandler` …) are written into an item and make it react. Several can be in one. `MouseArea` is the older way: an item of its own.
+-- PointerHandler | What all handlers have in common.
+enabled  Whether it works.
+active  Whether it's in use now.
+target  The item it moves or changes. Usually the one it's in.
+margin  How far beyond the edge it still reacts.
+grabPermissions  Who may take a touch away from whom.
+dragThreshold  How far a finger has to move before it counts as pulling.
+cursorShape  What the mouse pointer looks like.
+canceled  Something else has taken it over.
+-- TapHandler | Taps and clicks.
+pressed  Whether something is pressed.
+tapCount  How many taps came one after the other.
+timeHeld  For how long, in seconds.
+longPressThreshold  After how many seconds it counts as held.
+gesturePolicy  What happens when the finger moves away.
+exclusiveSignals  Whether `singleTapped` waits to see that no second one comes.
+acceptedButtons  Which mouse buttons: `Qt.LeftButton | Qt.RightButton`.
+acceptedDevices  Touch, mouse or pen.
+acceptedModifiers  Only with these keys held: `Qt.ControlModifier`.
+point  Where: `point.position`.
+tapped  It was tapped. The arguments say where, and with which button.
+singleTapped  Once.
+doubleTapped  Twice.
+longPressed  It has been held.
+-- DragHandler | Pulling. It moves the item it's in, or with `target: null` only says how far.
+<< TapHandler
+activeTranslation  How far since it began, as x and y.
+persistentTranslation  How far in all.
+xAxis  Limits from left to right: `xAxis.enabled: false`, `xAxis.minimum: 0`.
+yAxis  Limits from top to bottom.
+snapMode  Whether the item's middle jumps to the finger.
+centroid  Where the finger is: `centroid.position`.
+minimumPointCount  With how many fingers.
+maximumPointCount  With how many at most.
+-- PinchHandler | Two fingers: larger, smaller and turning.
+<< DragHandler
+activeScale  How much larger since it began.
+activeRotation  How far turned since it began.
+persistentScale  How much larger in all.
+persistentRotation  How far turned in all.
+minimumScale  The least.
+maximumScale  The most.
+minimumRotation  How far back it can be turned.
+maximumRotation  How far on.
+rotationAxis  Set `rotationAxis.enabled: false` to only scale.
+scaleAxis  Set `scaleAxis.enabled: false` to only turn.
+xAxis  Limits for moving with two fingers.
+yAxis  The same from top to bottom.
+-- HoverHandler | Whether the mouse is over it.
+<< TapHandler
+hovered  Whether it is.
+blocking  Whether items below don't notice then.
+point  Where: `point.position`.
+-- WheelHandler | The mouse wheel.
+<< TapHandler
+orientation  Which wheel, up and down or sideways.
+property  Which property of the target it changes, such as `"scale"`.
+rotation  How far it was turned, in degrees.
+rotationScale  How much of that counts.
+acceptedModifiers  Only with these keys held.
+wheel  It was turned.
+-- PointHandler | Follows a finger without taking it from others. For effects where it touches.
+<< TapHandler
+point  Where: `point.position`.
+translation  How far it has moved.
+-- MouseArea | An item without a look, for clicks and movements of the mouse. Works with a finger, too.
+acceptedButtons  Which mouse buttons.
+pressed  Whether one is down.
+containsMouse  Whether the mouse is over it. Needs `hoverEnabled`.
+hoverEnabled  Whether it notices the mouse without a button.
+mouseX  Where the mouse is, from the left.
+mouseY  Where the mouse is, from the top.
+cursorShape  What the pointer looks like: `Qt.PointingHandCursor`.
+drag  Lets an item be pulled: `drag.target: parent`, `drag.axis`, `drag.minimumX`.
+pressAndHoldInterval  After how many milliseconds it counts as held.
+propagateComposedEvents  Whether clicks can go on to what's below.
+preventStealing  Whether a `Flickable` around it can't take the finger.
+clicked  It was pressed and let go. `mouse` says where.
+doubleClicked  Twice.
+pressAndHold  It has been held.
+pressed()  A button went down.
+released  A button went up.
+entered  The mouse came.
+exited  The mouse left.
+canceled  Something else has taken it over.
+wheel  The wheel was turned.
+-- MultiPointTouchArea | Several fingers, each by itself. For drawing and games.
+<< MouseArea
+touchPoints  The fingers, as `TouchPoint` objects.
+minimumTouchPoints  With how many it begins.
+maximumTouchPoints  How many it takes.
+mouseEnabled  Whether the mouse counts as a finger.
+pressed  Fingers have come down.
+updated  Fingers have moved.
+released  Fingers have gone.
+-- TouchPoint | A finger in a `MultiPointTouchArea`.
+x  Where it is, from the left.
+y  Where it is, from the top.
+startX  Where it began.
+startY  Where it began, from the top.
+pressed  Whether it's down.
+pressure  How hard, from 0 to 1, if the screen knows.
+-- PinchArea | The older way for two fingers.
+<< MouseArea
+pinch  What it changes: `pinch.target`, `pinch.minimumScale`.
+pinchStarted  It begins.
+pinchUpdated  The fingers have moved.
+pinchFinished  It's over.
+-- Drag | Makes an item something that can be dropped on a `DropArea`.
+@active  Whether it's being pulled.
+@source  What the `DropArea` gets to know as its source.
+@keys  Words that say what it is, so that not everything fits everywhere.
+@hotSpot  Which point of it counts.
+@mimeData  What other programs get, with `Drag.dragType: Drag.Automatic`.
+@dragType  Whether it stays in the window, or can go to other programs.
+@drop  Drops it: `onReleased: Drag.drop()`.
+-- DropArea | A place where something can be dropped, from the app or from outside.
+containsDrag  Whether something is over it.
+keys  Which kinds it takes.
+drag  What is over it: `drag.source`, `drag.x`.
+entered  Something came.
+exited  It left again.
+dropped  It was dropped. `drop` has `text`, `urls` and `source`.
+-- Keys | Keys for the item that has the keyboard (`focus: true`).
+@enabled  Whether it works.
+@forwardTo  Others that get the keys first.
+@priority  Whether it comes before or after what the item does itself.
+@pressed  Any key went down. `event.key`, `event.text`, `event.modifiers`; `event.accepted = true` keeps it.
+@released  A key went up.
+@returnPressed  Return. So with `enterPressed`, `escapePressed`, `spacePressed`, `tabPressed`, `upPressed`, `downPressed`, `leftPressed`, `rightPressed`, `deletePressed`, and `digit0Pressed` to `digit9Pressed`.
+@backPressed  Back, on Android.
+>> Keys
+-- KeyNavigation | Where the arrow keys and Tab go from an item.
+@left  With the left arrow. So with `right`, `up` and `down`.
+@tab  With Tab.
+@backtab  With Shift+Tab.
+-- Shortcut | A key that works in the whole window.
+sequence  Which one: `"Ctrl+N"` or `StandardKey.New`. On a Mac, Ctrl is the Command key.
+sequences  Several for the same.
+context  Whether it works in the window or in the whole app.
+enabled  Whether it works now.
+autoRepeat  Whether it goes on while it's held.
+nativeText  How the system writes it, for a hint.
+activated  It was pressed.
+-- EnterKey | What the Return key of an on-screen keyboard says.
+@type  Which word: `Qt.EnterKeySearch`, `Qt.EnterKeyDone`.
+-- InputMethod | The on-screen keyboard. Use it as `Qt.inputMethod`.
+visible  Whether it's there.
+keyboardRectangle  How much of the window it covers.
+show  Shows it.
+hide  Hides it.
+commit  Takes over what is still being composed.
+-- KeyEvent | What a handler of `Keys` gets.
+key  Which key: `Qt.Key_Left`.
+text  The letter it writes.
+modifiers  The keys held with it: `event.modifiers & Qt.ShiftModifier`.
+isAutoRepeat  Whether it comes from holding.
+accepted  Set it to true if you've used it, or others get it as well.
+-- MouseEvent | What a handler of `MouseArea` gets.
+x  Where, from the left.
+y  Where, from the top.
+button  Which button.
+buttons  Which ones are down.
+modifiers  The keys held with it.
+wasHeld  Whether it had been held.
+accepted  Set it to false to let it go on to what's below.
+-- WheelEvent | What a handler for the wheel gets.
+angleDelta  How far it was turned, as x and y. One notch is 120.
+pixelDelta  How far in pixels, from touch pads.
+modifiers  The keys held with it.
+x  Where, from the left.
+y  Where, from the top.
+accepted  Set it to false to let it go on to what's below.
+-- DragEvent | What a handler of `DropArea` gets.
+x  Where, from the left.
+y  Where, from the top.
+source  The item that was pulled, if it's from this app.
+text  The text of it.
+urls  The files or addresses of it.
+hasText  Whether it has a text.
+hasUrls  Whether it has files.
+accept  Takes it.
+accepted  Whether it was taken.
+-- CloseEvent | What `onClosing` of a window gets.
+accepted  Set it to false to keep the window open.
+-- StandardKey | The usual keys, as the system has them: `StandardKey.Copy`, `StandardKey.Save`.
+
+== animation | Animation and states | Things that move. The simplest is `Behavior`: every change of a property goes smoothly.
+-- Behavior | How a property changes, whoever changes it: `Behavior on x { NumberAnimation {} }`.
+animation  How. It can just be written inside.
+enabled  Whether it does.
+targetValue  Where it's going.
+>> Behavior
+-- Animation | What all animations have in common.
+running  Whether it runs. Set it to begin.
+paused  Whether it's held.
+loops  How many times. `Animation.Infinite` for ever.
+alwaysRunToEnd  Whether it runs to its end when it's stopped.
+start  Begins.
+stop  Ends it where it is.
+restart  Begins again.
+pause  Holds it.
+resume  Lets it go on.
+complete  Jumps to the end.
+started  It has begun.
+stopped  It has ended, or was stopped.
+finished  It has come to its end by itself.
+-- PropertyAnimation | Takes a property from one value to another.
+target  Which object. Not needed after `on`, nor in a `Behavior`.
+targets  Several of them.
+property  Which property, as a text.
+properties  Several: `"x,y"`.
+from  Where it begins. Without it, where it is now.
+to  Where it ends.
+duration  How long, in milliseconds. 250, if you don't say.
+easing  How it speeds up and slows down: `easing.type: Easing.OutCubic`. See [the curves](javascript.md#easing).
+exclude  Objects it leaves alone.
+-- NumberAnimation | The same for numbers. The one you need most.
+from  Where it begins.
+to  Where it ends.
+>> Behavior
+-- ColorAnimation | For colors.
+from  The first color.
+to  The last.
+-- RotationAnimation | For angles.
+from  Where it begins, in degrees.
+to  Where it ends.
+direction  Which way round: `RotationAnimation.Shortest`.
+>> Endless animation
+-- Vector3dAnimation | For values with x, y and z.
+from  Where it begins.
+to  Where it ends.
+-- SpringAnimation | Follows a value like something on a spring.
+spring  How strongly it's pulled, from 0 to 5.
+damping  How quickly it comes to rest, from 0 to 1.
+mass  How heavy it is.
+velocity  How fast it can get.
+epsilon  How close is close enough to stop.
+modulus  Where a circle begins again: 360 for angles.
+-- SmoothedAnimation | Follows a value that keeps changing, without jumps.
+velocity  How fast, in units per second. -1 to go by `duration`.
+reversingMode  What happens when it has to turn round.
+maximumEasingTime  The most time for speeding up and slowing down.
+-- PauseAnimation | Waits, in a `SequentialAnimation`.
+duration  How long, in milliseconds.
+-- SequentialAnimation | One after the other.
+animations  Those in it. They can just be written inside.
+-- ParallelAnimation | All at once.
+animations  Those in it.
+-- PropertyAction | Sets a property at once, between animations.
+target  Which object.
+property  Which property.
+value  To what.
+-- ScriptAction | Runs a script between animations.
+script  What to run.
+-- PathAnimation | Moves an item along a `Path`.
+path  Which one.
+target  Which item.
+duration  How long, in milliseconds.
+easing  How it speeds up and slows down.
+orientation  Whether it turns with the path.
+anchorPoint  Which point of the item is on the path.
+-- PathInterpolator | Gives the point at a part of a `Path`.
+path  Which one.
+progress  How far along, from 0 to 1.
+x  Where that is, from the left.
+y  Where that is, from the top.
+angle  Which way the path goes there.
+-- AnchorAnimation | Moves items whose anchors change with a state.
+targets  Which items.
+duration  How long, in milliseconds.
+easing  How it speeds up and slows down.
+-- ParentAnimation | Moves items that get another parent with a state.
+target  Which item.
+newParent  To which parent.
+via  An item to pass through, so that nothing cuts it off.
+-- Animator | Animations that run beside the program and stay smooth while it's busy. The property only changes at the end.
+target  Which item.
+from  Where it begins.
+to  Where it ends.
+duration  How long, in milliseconds.
+easing  How it speeds up and slows down.
+-- OpacityAnimator | An `Animator` for `opacity`.
+-- ScaleAnimator | An `Animator` for `scale`.
+-- RotationAnimator | An `Animator` for `rotation`.
+direction  Which way round.
+-- XAnimator | An `Animator` for `x`.
+-- YAnimator | An `Animator` for `y`.
+-- UniformAnimator | An `Animator` for a value of a `ShaderEffect`.
+uniform  Which one.
+-- State | A look with a name. See [`Item.states`](items.md#item).
+name  What it's called.
+when  Goes into it by itself while this is true.
+extend  Another state it adds to.
+changes  What is different. It can just be written inside.
+completed  It's there, and the transition is over.
+>> States
+-- PropertyChanges | What is different in a `State`: `PropertyChanges { box.color: "red" }`.
+target  Which object, in the older way of writing it.
+restoreEntryValues  Whether all goes back when the state ends.
+explicit  Whether the values are taken once instead of being bound.
+-- AnchorChanges | Other anchors in a `State`.
+target  Which item.
+anchors  Which ones: `anchors.left: parent.left`. `undefined` takes one away.
+-- ParentChange | Another parent in a `State`.
+target  Which item.
+parent  To which parent.
+x  Where it goes there. So with the other properties.
+-- StateChangeScript | Runs a script on coming into a `State`.
+script  What to run.
+name  For a `ScriptAction` to run it at another moment.
+-- StateGroup | States for something that isn't an item, or a second set of them.
+state  The name of the current one.
+states  All of them.
+transitions  The ways between them.
+-- Transition | How it goes from one state to another. Lists and popups have them as well.
+from  From which state. `"*"` for any.
+to  To which.
+reversible  Whether the way back is the same backwards.
+animations  What moves. It can just be written inside.
+enabled  Whether it does.
+running  Whether it's under way.
+-- FrameAnimation | Runs a script for each frame that is drawn. For games and simulations.
+<< Animation
+running  Whether it runs.
+frameTime  How long the last frame took, in seconds.
+smoothFrameTime  The same, evened out.
+elapsedTime  How long it has run, in seconds.
+currentFrame  How many frames there were.
+triggered  A new frame is due.
+start  Begins.
+stop  Ends it.
+reset  Sets the times to 0.
+-- AnimationController | Lets a finger or a scroll bar control an animation.
+animation  Which one.
+progress  How far it is, from 0 to 1.
+completeToBeginning  Goes on from here to its beginning.
+completeToEnd  Goes on from here to its end.
+-- Translate | Moves an item without changing its `x` and `y`. For `Item.transform`.
+x  How far to the right.
+y  How far down.
+-- Scale | Makes an item larger or smaller, differently in each direction.
+xScale  In width.
+yScale  In height.
+origin  The point that stays: `origin.x: width / 2`.
+-- Rotation | Turns an item, in depth as well.
+angle  By how many degrees.
+origin  The point that stays.
+axis  Around which axis: `axis { x: 0; y: 1; z: 0 }` turns it like a door.
+distanceToPlane  How far away one looks at it from.
+-- Shear | Slants an item.
+xAngle  By how many degrees from left to right.
+yAngle  By how many from top to bottom.
+origin  The point that stays.
+-- Matrix4x4 | All of it at once, as a matrix.
+matrix  Which one.
+-- SpriteSequence | Plays one of several `Sprite`s, and goes from one to the next.
+sprites  Those.
+currentSprite  The one that plays.
+goalSprite  The one it should get to.
+running  Whether it runs.
+jumpTo  Goes to one at once.
+-- Sprite | An animation in a picture with all its frames. For `SpriteSequence` and `ImageParticle`.
+name  What it's called.
+source  The picture.
+frameCount  How many frames.
+frameWidth  How wide one is.
+frameHeight  How high one is.
+frameDuration  How long each is shown, in milliseconds.
+to  Which sprites can follow, and how likely: `to: { "run": 1, "sit": 2 }`.
+
+== drawing | Drawing and effects | Outlines with [`Shape`](#shape), free drawing with [`Canvas`](#canvas), shadows and blur.
+-- Shape | Draws the outlines in it. In `QtQuick.Shapes`.
+preferredRendererType  How it's drawn. `Shape.CurveRenderer` has smooth edges.
+fillMode  What to do when it's larger or smaller than the item.
+boundingRect  The rectangle around what is drawn.
+containsMode  Whether a hit counts in its rectangle or in the shape.
+asynchronous  Whether it's prepared in the background.
+status  How far it is.
+>> Ring
+-- ShapePath | One outline: its color, its line and its way.
+strokeColor  The color of the line. `"transparent"` for none.
+strokeWidth  How thick it is. -1 for none.
+fillColor  What it's filled with.
+fillGradient  A `LinearGradient`, `RadialGradient` or `ConicalGradient` instead.
+fillRule  What's inside when it crosses itself.
+capStyle  How the ends look: `ShapePath.RoundCap`.
+joinStyle  How the corners look.
+strokeStyle  Solid or dashed.
+dashPattern  How long the dashes and the gaps are.
+dashOffset  Where in the pattern it begins. Animate it for marching ants.
+trim  Draws only a part of it: `trim.start`, `trim.end`, from 0 to 1.
+-- Path | A way made of pieces, one after the other. For `PathView`, `PathAnimation` and `ShapePath`.
+startX  Where it begins, from the left.
+startY  Where it begins, from the top.
+closed  Whether it comes back to where it began.
+pathElements  The pieces. They can just be written inside.
+scale  Makes all of it larger or smaller.
+pointAtPercent  The point at a part of it, from 0 to 1.
+-- PathLine | A straight line.
+x  To where, from the left.
+y  To where, from the top.
+relativeX  To where, from the point before.
+relativeY  The same from top to bottom.
+-- PathMove | Goes there without drawing.
+<< PathLine
+-- PathQuad | A curve with one point that pulls it.
+<< PathLine
+controlX  That point, from the left.
+controlY  That point, from the top.
+-- PathCubic | A curve with two points that pull it.
+<< PathLine
+control1X  The first one. So with `control1Y`.
+control2X  The second one. So with `control2Y`.
+-- PathArc | A part of a circle to a point.
+<< PathLine
+radiusX  Its radius.
+radiusY  Its radius from top to bottom.
+useLargeArc  Whether it takes the long way round.
+direction  Clockwise or the other way.
+-- PathAngleArc | A part of a circle around a middle, by angles.
+centerX  The middle, from the left.
+centerY  The middle, from the top.
+radiusX  The radius.
+radiusY  The radius from top to bottom.
+startAngle  Where it begins, in degrees. 0 is on the right, and it goes clockwise.
+sweepAngle  How far it goes.
+moveToStart  Whether it's joined to the piece before.
+>> Ring
+-- PathCurve | A smooth curve through points, one `PathCurve` for each.
+-- PathPolyline | Lines through a list of points.
+path  The points: `[Qt.point(0, 0), Qt.point(10, 20)]`.
+-- PathMultiline | Several of those.
+paths  The lists.
+-- PathRectangle | A rectangle, with round corners if you like.
+width  How wide.
+height  How high.
+radius  How round the corners are.
+bevel  Whether the corners are cut instead.
+-- PathSvg | A way as it's written in an SVG file.
+path  The text: `"M 0 0 L 50 80 Z"`.
+-- PathText | The outlines of a text.
+text  What it says.
+font  In which font.
+x  Where it begins.
+y  Where it begins, from the top.
+-- PathAttribute | A value that changes along a `PathView`, such as a size.
+name  What it's called. An entry reads it as `PathView.name`.
+value  What it is here.
+-- PathPercent | How many of the entries of a `PathView` are up to here.
+value  From 0 to 1.
+-- LinearGradient | Colors along a line, for `ShapePath.fillGradient`.
+x1  Where it begins. So with `y1`.
+x2  Where it ends. So with `y2`.
+spread  What comes after the end.
+-- RadialGradient | Colors from the middle outwards.
+<< LinearGradient
+centerX  The middle, from the left.
+centerY  The middle, from the top.
+centerRadius  How large it is.
+focalX  Where the first color is. Usually the middle.
+focalY  The same from the top.
+-- ConicalGradient | Colors around the middle, like the hand of a clock.
+<< LinearGradient
+centerX  The middle, from the left.
+centerY  The middle, from the top.
+angle  Where it begins.
+-- Canvas | Drawing with JavaScript, with the commands web pages have. Slower than `Shape` if it changes all the time.
+paint  Draw now. Get the brush with `getContext("2d")`.
+available  Whether it can be drawn on yet.
+renderStrategy  Whether it's drawn in the program's own time or beside it.
+canvasSize  How large it is, if it's more than what shows.
+getContext  The brush: `getContext("2d")`.
+requestPaint  Asks to be drawn again. It isn't by itself when a value changes.
+loadImage  Loads a picture for `drawImage`.
+isImageLoaded  Whether it's there.
+imageLoaded  A picture is there.
+save  Writes it to a file.
+toDataURL  Gives it as a text.
+-- MultiEffect | Blur, shadow, colors and a mask for another item. In `QtQuick.Effects`.
+source  Which item. Not needed in `layer.effect`.
+blurEnabled  Whether it's blurred.
+blur  How much, from 0 to 1.
+blurMax  How much 1 is, in pixels.
+shadowEnabled  Whether it has a shadow.
+shadowColor  The color of it.
+shadowBlur  How soft it is.
+shadowHorizontalOffset  How far to the right it falls.
+shadowVerticalOffset  How far down it falls.
+shadowOpacity  How strong it is.
+shadowScale  How large it is.
+brightness  From -1 to 1, 0 being as it is.
+contrast  From -1 to 1.
+saturation  From -1, gray, to 1.
+colorization  How much it's colored in one color, from 0 to 1.
+colorizationColor  Which one.
+maskEnabled  Whether only a part shows.
+maskSource  An item that says which: where it isn't see-through. It needs `layer.enabled: true`.
+maskInverted  Whether it's the other way round.
+maskThresholdMin  How solid the mask has to be there.
+autoPaddingEnabled  Whether it makes room for blur and shadow.
+-- RectangularShadow | A soft shadow for a box. Quicker than a `MultiEffect`.
+radius  How round the corners are. The same as in the box.
+blur  How soft it is.
+spread  How much larger than the box.
+offset  Where it falls: `offset.y: 4`.
+color  Its color: `"#60000000"`.
+cached  Whether it's drawn once and kept.
+>> Shadow
+-- ShaderEffect | Draws with a program for the graphics processor. Facet can't make those files: they come from Qt's `qsb`.
+fragmentShader  The program for the colors, a `.qsb` file.
+vertexShader  The program for the corners.
+blending  Whether what's below shines through.
+status  Whether it works.
+-- ShaderEffectSource | An item as a picture, for a `ShaderEffect` or to show it twice.
+sourceItem  Which item.
+live  Whether it follows the item.
+hideSource  Whether the item itself is hidden.
+sourceRect  Which part of it.
+recursive  Whether it can contain itself.
+scheduleUpdate  Takes a new picture, if it isn't live.
+-- VectorImage | An SVG or Lottie file, drawn as shapes, so it's sharp at any size. In `QtQuick.VectorImage`.
+source  The file.
+fillMode  What to do when it has other proportions.
+preferredRendererType  How it's drawn.
+
+== media | Sound, video and camera | In `QtMultimedia`. Which formats play depends on the device.
+-- Video | A film in a rectangle, with all that's needed to play it.
+<< MediaPlayer
+source  The file or the address.
+autoPlay  Whether it begins by itself.
+playbackState  Playing, paused or stopped: `MediaPlayer.PlayingState`.
+position  Where it is, in milliseconds.
+duration  How long it is.
+volume  From 0 to 1.
+muted  Whether it's silent.
+loops  How many times. `MediaPlayer.Infinite` for ever.
+playbackRate  How fast, 1 being normal.
+fillMode  What to do when it has other proportions.
+seekable  Whether one can go to another place.
+error  What went wrong.
+errorString  The same in words.
+-- MediaPlayer | Plays sound and films. For a picture it needs a `VideoOutput`.
+source  The file or the address.
+audioOutput  An `AudioOutput`. Without one there's no sound.
+videoOutput  A `VideoOutput` for the picture.
+autoPlay  Whether it begins by itself.
+playing  Whether it plays.
+playbackState  Playing, paused or stopped.
+mediaStatus  Whether it's loading, ready, or at its end.
+position  Where it is, in milliseconds.
+duration  How long it is.
+loops  How many times.
+playbackRate  How fast, 1 being normal.
+seekable  Whether one can go to another place.
+hasAudio  Whether there's sound in it.
+hasVideo  Whether there's a picture in it.
+metaData  Title, artist and so on.
+error  What went wrong.
+errorString  The same in words.
+errorOccurred  Something went wrong.
+play  Plays.
+pause  Holds it.
+stop  Stops it.
+-- AudioOutput | Where the sound goes, and how loud.
+volume  From 0 to 1.
+muted  Whether it's silent.
+device  Which speaker or headphones.
+>> MediaPlayer
+-- VideoOutput | Shows the picture of a `MediaPlayer` or a camera.
+fillMode  What to do when it has other proportions.
+orientation  By how many degrees it's turned.
+mirrored  Whether it's shown from right to left.
+sourceRect  Which part of the picture shows.
+contentRect  Where in the item the picture is.
+clearOutput  Makes it empty.
+-- SoundEffect | A short sound without delay, from a WAV file.
+source  The file.
+volume  From 0 to 1.
+muted  Whether it's silent.
+loops  How many times.
+playing  Whether it plays.
+status  Whether it's loaded.
+play  Plays it.
+stop  Stops it.
+-- CaptureSession | Joins a camera, a microphone, a picture and a recorder.
+camera  The `Camera`.
+audioInput  The microphone, an `AudioInput`.
+videoOutput  Where the picture shows.
+imageCapture  For photos.
+recorder  For films.
+screenCapture  The screen instead of a camera.
+windowCapture  Another window instead.
+-- Camera | A camera. An app has to ask for it first, with [`CameraPermission`](logic.md#camerapermission). On a Mac, Facet's preview doesn't get it.
+active  Whether it's on.
+cameraDevice  Which one, from `MediaDevices`.
+zoomFactor  How close.
+flashMode  Whether it flashes.
+torchMode  Whether its light is on.
+focusMode  How it finds the focus.
+start  Switches it on.
+stop  Switches it off.
+errorOccurred  Something went wrong.
+-- ImageCapture | Takes photos in a `CaptureSession`.
+<< MediaPlayer
+preview  The last one, for an `Image`.
+readyForCapture  Whether it can take one now.
+capture  Takes one.
+captureToFile  Takes one into a file.
+imageCaptured  One was taken.
+imageSaved  It's in its file.
+-- MediaRecorder | Records in a `CaptureSession`.
+<< MediaPlayer
+outputLocation  Which file.
+recorderState  Recording, paused or stopped.
+duration  How long it is by now.
+quality  How good.
+mediaFormat  In which format.
+record  Begins.
+pause  Holds it.
+stop  Ends it.
+-- MediaDevices | The cameras, microphones and speakers there are.
+audioInputs  The microphones.
+audioOutputs  The speakers and headphones.
+videoInputs  The cameras.
+defaultAudioInput  The microphone the system prefers.
+defaultAudioOutput  The speaker it prefers.
+defaultVideoInput  The camera it prefers.
+-- AudioInput | A microphone.
+<< AudioOutput
+device  Which one.
+volume  From 0 to 1.
+muted  Whether it's silent.
+-- ScreenCapture | The screen as a source for a `CaptureSession`.
+<< Camera
+screen  Which one.
+active  Whether it's on.
+-- WindowCapture | A window as a source.
+<< Camera
+window  Which one.
+active  Whether it's on.
+capturableWindows  Those there are.
+-- MediaMetaData | Title, artist and other things about a file.
+value  What it says for a key: `value(MediaMetaData.Title)`.
+stringValue  The same as a text.
+keys  What there is.
+-- MediaFormat | A file format with its codecs.
+fileFormat  The format.
+audioCodec  For the sound.
+videoCodec  For the picture.
+-- AudioDevice | A microphone or a speaker.
+description  Its name.
+id  How the system knows it.
+isDefault  Whether the system prefers it.
+-- CameraDevice | A camera.
+description  Its name.
+position  At the front or the back.
+isDefault  Whether the system prefers it.
+-- PlaybackOptions | Finer settings of a `MediaPlayer`.
+networkTimeout  How long it waits for the network.
+playbackIntent  Whether it should be smooth or without delay.
+-- VideoSink | The place in a `VideoOutput` where pictures arrive.
+videoSize  How large they are.
+subtitleText  The subtitle that belongs to it.
+
+== logic | Logic, data and the system | What doesn't show on the screen.
+-- QtObject | An object without a look that only holds properties and functions. Like every object it has an `objectName`, for tests and for C++.
+-- Component | A pattern to make things of. It's nothing by itself until a `Loader`, a list or `createObject` uses it.
+status  Whether it can be used: `Component.Ready`.
+errorString  What's wrong with it.
+progress  How much has been loaded.
+createObject  Makes one: `component.createObject(parent, { x: 10 })`.
+incubateObject  Makes one in small steps.
+@completed  In any object: it's there, with all that's in it. `Component.onCompleted: …`
+@destruction  In any object: it's about to go.
+-- Timer | Does something after a while, or again and again.
+interval  After how many milliseconds.
+repeat  Whether again and again.
+running  Whether it runs.
+triggeredOnStart  Whether once at the beginning, too.
+triggered  It's time.
+start  Begins.
+stop  Ends it.
+restart  Begins to wait anew.
+-- Connections | Reacts to the signals of another object: `function onClicked() { … }`.
+target  Which object.
+enabled  Whether it does.
+ignoreUnknownSignals  Whether it's quiet about signals that aren't there.
+-- Binding | Binds a property of another object, or only while something is true.
+target  Which object.
+property  Which property, as a text.
+value  To what.
+when  Only while this is true.
+restoreMode  What it goes back to afterwards.
+delayed  Whether it waits until everything has settled.
+-- Settings | Keeps the properties you write into it when the app is closed. In `QtCore`.
+category  Keeps them apart from others, under this name.
+location  A file for them, instead of the system's place.
+value  A value by its name, also one that has no property.
+setValue  Writes one.
+sync  Writes everything to the disk now.
+-- StandardPaths | The folders of the system. In `QtCore`.
+writableLocation  A folder to write to: `writableLocation(StandardPaths.DocumentsLocation)`.
+standardLocations  All folders of a kind.
+locate  Looks for a file there.
+displayName  What the system calls it.
+-- SystemInformation | What the app is running on.
+prettyProductName  The system in words.
+productType  The kind: `"android"`, `"macos"`.
+productVersion  Its version.
+currentCpuArchitecture  The processor.
+-- Application | The app itself. `Qt.application` is the same.
+state  Whether it's in front: `Qt.ApplicationActive`.
+active  The same as yes or no.
+name  Its name. In Facet's preview it's Facet's.
+version  Its version.
+displayName  The name people see.
+organization  Who made it.
+domain  The web address of them.
+arguments  What it was started with.
+font  The usual font.
+layoutDirection  Whether the language goes from right to left.
+screens  The screens there are.
+styleHints  Habits of the system: `styleHints.colorScheme` is light or dark.
+aboutToQuit  It's about to end.
+-- Screen | The screen an item is on.
+@width  How wide it is.
+@height  How high it is.
+@desktopAvailableWidth  The same without the system's bars.
+@desktopAvailableHeight  The same without the system's bars.
+@devicePixelRatio  How many real pixels one of yours has.
+@pixelDensity  Pixels per millimeter.
+@orientation  Upright or lying.
+@name  What it's called.
+-- CameraPermission | Asks whether the camera may be used. The app needs it in its manifest, too.
+status  What was answered.
+request  Asks.
+-- MicrophonePermission | Asks for the microphone.
+status  What was answered.
+request  Asks.
+-- LocationPermission | Asks for the place.
+status  What was answered.
+accuracy  Whether roughly or exactly.
+availability  Whether only while it's used, or always.
+request  Asks.
+-- BluetoothPermission | Asks for Bluetooth.
+status  What was answered.
+communicationModes  For what.
+request  Asks.
+-- ContactsPermission | Asks for the contacts.
+status  What was answered.
+accessMode  To read, or to change them, too.
+request  Asks.
+-- CalendarPermission | Asks for the calendar.
+status  What was answered.
+accessMode  To read, or to change it, too.
+request  Asks.
+-- WorkerScript | Runs JavaScript from a file beside the program, for long calculations.
+source  The file, a `.js` or `.mjs`.
+ready  Whether it can be used.
+message  An answer has come. `messageObject` has it.
+sendMessage  Gives it something to do.
+-- XmlListModel | A model from XML, such as an RSS feed. In `QtQml.XmlListModel`.
+source  The file or the address.
+query  Where the entries are: `"/rss/channel/item"`.
+roles  The parts of an entry.
+count  How many entries there are.
+status  How far it is.
+progress  How much has been loaded.
+reload  Loads it again.
+errorString  What went wrong.
+-- XmlListModelRole | A part of an entry in an `XmlListModel`.
+name  What it's called.
+elementName  From which element.
+attributeName  From which attribute of it.
+-- LocalStorage | A database (SQLite) from JavaScript: `LocalStorage.openDatabaseSync(…)`. In `QtQuick.LocalStorage`.
+-- LoggingCategory | A name for messages: `console.log(category, "…")`. They can be switched on and off by it.
+name  Its name.
+defaultLogLevel  From which kind on they show.
+-- Accessible | What a screen reader says about an item. Qt's controls have it by themselves.
+@role  What it is: `Accessible.Button`.
+@name  What it's called.
+@description  More about it.
+@ignored  Whether it's left out.
+@checked  Whether it has its check mark.
+@pressAction  Someone has pressed it by way of the reader.
+@announce  Says something.
+-- LayoutMirroring | Turns anchors and rows round for languages from right to left.
+@enabled  Whether.
+@childrenInherit  Whether also all that's in it.
+-- GraphicsInfo | How the screen is drawn.
+@api  With which system: Metal, Vulkan, OpenGL.
+-- WindowContainer | Shows another window as an item.
+window  Which one.
+
+== particles | Particles | Sparks, smoke and snow. In `QtQuick.Particles`. A `ParticleSystem` holds an `Emitter`, which makes them, a painter, which draws them, and affectors, which push them around.
+-- ParticleSystem | Holds the others together.
+running  Whether it runs.
+paused  Whether it's held.
+empty  Whether there are no particles.
+start  Begins.
+stop  Ends it.
+reset  Takes all particles away.
+restart  Begins again.
+-- Emitter | Makes particles.
+emitRate  How many in a second.
+lifeSpan  How long each lives, in milliseconds.
+lifeSpanVariation  How much that differs.
+size  How large they are.
+sizeVariation  How much that differs.
+endSize  How large they are at the end.
+velocity  Which way they fly and how fast, for example an `AngleDirection`.
+acceleration  How that changes.
+shape  Where they begin. Without it, anywhere in the emitter.
+maximumEmitted  How many at most.
+enabled  Whether it makes any.
+group  A name for them.
+burst  Makes many at once.
+pulse  Makes some for a while.
+-- ImageParticle | Draws each as a picture.
+source  The picture.
+color  In which color.
+colorVariation  How much that differs.
+alpha  How solid.
+rotation  How far they're turned.
+rotationVariation  How much that differs.
+entryEffect  How they come and go.
+-- ItemParticle | Draws each as an item.
+delegate  Which one.
+fade  Whether they fade in and out.
+-- Gravity | Pulls them.
+magnitude  How strongly.
+angle  Which way. 90 is down.
+-- Turbulence | Whirls them around.
+strength  How strongly.
+-- Wander | Lets them stray.
+xVariance  How much from left to right.
+yVariance  How much from top to bottom.
+pace  How quickly.
+-- Friction | Slows them down.
+factor  How much.
+threshold  Down to which speed.
+-- Attractor | Pulls them to a point, or away from it.
+pointX  That point, from the left.
+pointY  That point, from the top.
+strength  How strongly. Below 0, away.
+-- Age | Makes them older, or ends them.
+lifeLeft  How long they still have.
+-- AngleDirection | A direction by angle.
+angle  Which way, in degrees. 0 is to the right, 90 down.
+angleVariation  How much that differs.
+magnitude  How far.
+magnitudeVariation  How much that differs.
+-- PointDirection | A direction by x and y.
+x  How far to the right.
+y  How far down.
+xVariation  How much that differs.
+yVariation  The same from top to bottom.
+-- TargetDirection | A direction to a point or an item.
+targetX  That point, from the left.
+targetY  That point, from the top.
+targetItem  Or the item.
+magnitude  How far.
+-- TrailEmitter | Makes particles where others are. For smoke behind a rocket.
+follow  Behind which group.
+emitRatePerParticle  How many for each.
+-- ParticleGroup | A group with its own behavior, that particles can move on from.
+name  What it's called.
+duration  How long they stay.
+to  Which groups can follow.
+-- EllipseShape | Begins in an ellipse.
+fill  Whether inside or only on its edge.
+-- RectangleShape | Begins in a rectangle.
+fill  Whether inside or only on its edge.
+-- LineShape | Begins on a line.
+mirrored  Whether it goes the other way.
+-- MaskShape | Begins where a picture is solid.
+source  The picture.

@@ -184,6 +184,8 @@ ApplicationWindow {
     Action { id: stop; text: qsTr("Stop"); enabled: work.running; onTriggered: work.stopPreview() }
     Action { id: toProblem; text: qsTr("Go to Problem"); shortcut: "Ctrl+E"; enabled: work.problemLine > 0; onTriggered: status.go() }
 
+    Action { id: manual; text: qsTr("Manual"); shortcut: StandardKey.HelpContents; onTriggered: Qt.openUrlExternally("https://github.com/deveshrai/facet/blob/main/docs/MANUAL.md") }
+
     menuBar: window.mobile ? null : menus
     MenuBar {
         id: menus
@@ -223,6 +225,10 @@ ApplicationWindow {
             MenuItem { action: stop }
             MenuItem { action: toProblem }
         }
+        Menu {
+            title: qsTr("Help")
+            MenuItem { action: manual }
+        }
     }
     // All of it in one, where there is no menu bar.
     component Entry: MenuItem {
@@ -249,6 +255,7 @@ ApplicationWindow {
         Entry { action: larger }
         Entry { action: smaller }
         Entry { action: previewAgain }
+        Entry { action: manual }
     }
     NewFile {
         id: starters
