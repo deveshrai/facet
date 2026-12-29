@@ -1,9 +1,9 @@
 # Facet's manual
 
 Facet is an editor for QML with a live preview: you change the text, and the interface changes with it. This manual is about all of
-it, for Facet 0.4 on the Mac and on Android.
+it, for Facet 0.5 on the Mac and on Android.
 
-**Other places to look:** the [tutorials](tutorials/README.md) make seven things from an empty page to the end. The
+**Other places to look:** the [tutorials](tutorials/README.md) make eight things from an empty page to the end. The
 [API reference](reference/README.md) lists what there is to write in QML.
 
 ## Contents
@@ -21,7 +21,7 @@ it, for Facet 0.4 on the Mac and on Android.
 [Messages from your page](#messages-from-your-page) · [Crashes and hangs](#crashes-and-hangs) · [What it can't show](#what-it-cant-show)
 
 **Getting on**
-[Organizing a project](#organizing-a-project) · [Recipes](#recipes) · [Exporting a Qt project](#exporting-a-qt-project) · [Together with Quarry and Qt Creator](#together-with-quarry-and-qt-creator)
+[Organizing a project](#organizing-a-project) · [C++ behind the pages](#c-behind-the-pages) · [Recipes](#recipes) · [Exporting a Qt project](#exporting-a-qt-project) · [Together with Quarry and Qt Creator](#together-with-quarry-and-qt-creator)
 
 **To look things up**
 [On Android](#on-android) · [Keys](#keys) · [All components](#all-components) · [When something doesn't work](#when-something-doesnt-work) ·
@@ -40,9 +40,10 @@ It's good for
 
 - **designing** pages and components of an app, on a computer or right on the device,
 - **trying** things out: an animation, a layout, an idea,
-- **learning** QML, since every step shows at once.
+- **learning** QML, since every step shows at once,
+- **C++ behind the pages**: on a Mac it's built and run in the preview, too.
 
-It isn't for building apps that can be installed. Your files are plain QML, so you take them into a Qt project for that, with
+It isn't for building apps that can be installed. Your files are plain QML and C++, so you take them into a Qt project for that, with
 [Quarry](https://github.com/deveshrai/quarry) on Android, or with Qt Creator on a computer.
 [Below](#together-with-quarry-and-qt-creator) is how they work together.
 
@@ -240,7 +241,7 @@ none of that name. It needs no project file and no build.
 
 **Open a single file** with *File › Open…*. Facet opens its folder as well, because the file may use others in it.
 
-**What's listed:** files that end in `.qml`, `.js` and `.mjs`, also in folders inside. Not listed are hidden folders, links to other
+**What's listed:** files that end in `.qml`, `.js` and `.mjs`, and C++ (`.h`, `.cpp` and the like), also in folders inside. Not listed are hidden folders, links to other
 folders, and those whose names begin with `build`, end in `.app`, or are `node_modules`. In a very large folder it stops after
 200 folders or 2,000 files.
 
@@ -308,6 +309,8 @@ The file is saved at once, and the preview shows it.
 | **Chat** | Messages from both sides, and a line to write |
 | **Welcome** | Pages to swipe through, for the first start of an app |
 
+**C++** beside *Pages* shows what a new class can begin with. See [C++ behind the pages](#c-behind-the-pages).
+
 They're made to be changed. All of them fit phones and tablets, and most follow light and dark. Names, numbers and messages in them are made up.
 
 ## Writing
@@ -323,8 +326,22 @@ They're made to be changed. All of them fit phones and tablets, and most follow 
 
 Colors mark types, properties, texts, numbers and comments. Long lines aren't wrapped; scroll sideways.
 
-Facet doesn't write closing brackets by itself, except when you take a type from the suggestions. When you type a `}` on a new line, move it out with
-Shift+Tab, or let *Tidy Up* do it for the whole file.
+### What Facet writes by itself
+
+Both can be switched on and off in the *Code* menu, on Android in **☰**. Facet remembers it.
+
+**Close Brackets and Quotes** is on at first. When you type `{`, `(`, `[`, `"`, `'` or `` ` ``, the other one comes with it.
+
+- Type the closing one yourself if you like: the cursor goes past the one that's there. **Return** between `{` and `}` makes a line in between.
+- **Backspace** right after the opening one takes both away again.
+- **With something selected,** they go around it.
+- In comments and in texts nothing is added, so an apostrophe stays one. Neither right before a word, nor where the closing bracket is waiting already.
+
+**Tidy Up Automatically** is off at first. With it, Facet does what *Tidy Up* does
+
+- when you save, for the whole file. If a bracket is missing somewhere it waits, because too much would move,
+- when you paste several lines, for those,
+- when you type a closing bracket at the beginning of a line, for that line.
 
 ## The menu in the text
 
@@ -389,7 +406,7 @@ module isn't imported yet. Take it, and Facet adds the line at the top.
 
 **Your own things come first:** `id`s, properties, functions, inline components, and the components in the same folder with their properties, saved or not.
 
-**What it doesn't know:** types from C++, components in other folders, what a `var` holds, and what a function returns.
+**What it doesn't know:** components in other folders, what a `var` holds, and what a function returns.
 
 Suggestions are for `.qml` files, not for JavaScript files.
 
@@ -603,9 +620,7 @@ The preview is a program of its own. Whatever happens to it, the editor and your
 
 ## What it can't show
 
-**Types from C++.** Apps often have parts written in C++. In QML they look like any other type, but the preview doesn't have them. Then it says *… is not a type*, or that a
-module isn't installed. The way out is good practice anyway: let the page be *given* its data, and preview it with made-up data.
-[Tutorial 7](tutorials/7-into-an-app.md#3-a-part-in-c) does that step by step.
+**C++ that can't be built here:** on Android, without Qt on the Mac, or when it needs other libraries than Qt's. The page shows all the same, with [stand-ins](#stand-ins).
 
 **Modules Facet doesn't have.** These are there:
 
@@ -618,10 +633,12 @@ module isn't installed. The way out is good practice anyway: let the page be *gi
 
 Not there are, among others, Qt Quick 3D, Charts and Graphs, Maps, WebEngine, and `Qt5Compat`.
 
-**The app's own module.** In a project built with CMake, files say `import MyApp`. The preview doesn't know that module. Within one folder the import isn't needed; without it the file works in
-both places.
+**Files inside the program.** `qrc:/…` addresses belong to a built app. If the folder you've opened has a `CMakeLists.txt` with `URI MyApp`, Facet finds what `qrc:/qt/qml/MyApp/…` and `import MyApp` mean. For
+others, write the name of the file as it is seen from the QML file, `"pictures/a.png"`; that works everywhere.
 
-**Files inside the program.** `qrc:/…` addresses belong to a built app. Write the name of the file as it is seen from the QML file, `"pictures/a.png"`; that works in both, too.
+**What CMake makes for the program:** compiled shaders, and files that C++ opens with `:/…`. C++ that can't do without them may crash in the preview.
+
+**What `main.cpp` sets up:** context properties, image providers, types registered by hand, and the style. The preview has a `main()` of its own.
 
 **The camera on a Mac,** because Facet hasn't asked the system for it.
 
@@ -672,6 +689,62 @@ Save it as `Look.qml`, and every file in the folder can say `Look.accent`. Facet
 don't look into those yet.
 
 **Use git.** Facet leaves nothing in your folder that would have to be ignored.
+
+## C++ behind the pages
+
+In most apps the pages are QML, and the work is done in C++: reading files, asking a server, counting, keeping data. Facet has both. [Tutorial 8](tutorials/8-with-cpp.md)
+makes a small app that way, step by step.
+
+![A new class, and one in the editor](pictures/cpp.png)
+
+**Begin a class** with *File › New C++ Class…*. It asks for a name and makes two files, a `.h` that says what the class has, and a `.cpp` with the code. Four kinds are there to begin with:
+
+| | In a page |
+|---|---|
+| **One for the app** | `Backend.start(5)`, `text: Backend.status`. There's one, and all pages share it |
+| **Object** | `Thing { value: 20; onTooLarge: … }`. Each page makes its own |
+| **List** | `ListView { model: rows }`, with `Rows { id: rows }` and `rows.add("Tea")` |
+| **Drawn item** | `Painted { width: 120; height: 120; value: 0.7 }`, painted with `QPainter` |
+
+Each is a working example with a comment that shows how a page uses it.
+
+**What pages see** is what the class says:
+
+| In the class | In a page |
+|---|---|
+| `QML_ELEMENT` | the type has the name of the class. No import is needed, in none of the folder's files |
+| `QML_ELEMENT` and `QML_SINGLETON` | there's one object with that name |
+| `Q_PROPERTY(int count READ count NOTIFY countChanged)` | `text: Shop.count`, which follows |
+| the same with `WRITE setCount` | `Shop { count: 3 }` |
+| `Q_INVOKABLE int sum(int a, int b);` | `onClicked: total = Shop.sum(1, 2)` |
+| `signals: void sold(const QString &what);` | `onSold: what => …`, or `Connections` for a singleton |
+
+Facet reads the `.h` files, so [suggestions](#suggestions) have the class, its properties, functions, signals and enums as soon as you've written them. *Go to Definition* jumps to them, and **F4** goes from a `.h` to its
+`.cpp` and back.
+
+### On a Mac it's built
+
+It needs Apple's command line tools (`xcode-select --install`) and Qt 6.12 for macOS, from Qt's installer in its usual place, `~/Qt`. Facet also takes an older Qt from 6.5 on, or Homebrew's, but only 6.12.0 has been tried. A project file isn't needed, and there's nothing to press.
+
+- **As you write.** A moment after you stop typing, Facet builds what has changed, saved or not. That takes one to three seconds for a small class. The preview then starts again, in its place, with what you've
+  chosen and typed in the page. What the C++ objects held begins anew.
+- **Mistakes** show in the status line with file and line, like those in QML, and warnings in [Messages](#messages-from-your-page). The preview goes on with the version before. *… is declared, but its code is missing* means that the function is in the `.h` and not
+  in the `.cpp`.
+- **`qDebug() << value;`** writes into the messages, and a click goes to that line.
+- **A crash** ends only the preview.
+- **What is built:** the classes with `QML_ELEMENT`, and the files those need. Not `main.cpp`, and no tests. Facet sees from the `#include` lines which parts of Qt are used, such as Network or Sql. Other libraries it doesn't know.
+- **Projects from elsewhere** can be opened as they are. Because their C++ could do anything on your computer, Facet asks once for each folder before it builds. *Preview › Build C++* (Command+B) asks again, and also builds again after you've installed something.
+
+### Stand-ins
+
+On Android there is no compiler, and on a Mac there may be none. Then Facet makes something in place of each class from its `.h` file, so that the pages show and can be designed:
+
+- **properties** have the values written in the class, or `0`, `""` and `false`. Pages can read them and set them,
+- **signals** are there, but nobody sends them,
+- **functions** do nothing, and return nothing, `0` or an empty text. *Messages* says when one is called,
+- **a list** has three rows that name their roles, and **a drawn item** is a frame with its name.
+
+The status line says that there are stand-ins. To see the real thing, [export](#exporting-a-qt-project) and let Quarry build it.
 
 ## Recipes
 
@@ -1052,7 +1125,7 @@ All previews share one place for their settings, so give each app a `category` o
 | **Begins with** | the page that the app shows first |
 | **App ID** | names the app among all others, such as `org.example.recipes`. If you have a site of your own, use its name the other way round. Android takes an app with another ID for another app, so keep it. Facet remembers the first words for the next time |
 | **Goes into** | where the project's folder is made. Facet never writes into one that has something in it |
-| **Everything in the folder** | takes all QML and JavaScript files, and all pictures, sounds, fonts and data. Without it, only what the page leads to: components it uses, files named in quotation marks, and what those use |
+| **Everything in the folder** | takes all QML, JavaScript and C++ files, and all pictures, sounds, fonts and data. Without it, only what the page leads to: components it uses, files named in quotation marks, and what those use. C++ comes along if a page uses a class |
 
 Changes you haven't saved go in as you see them. If something may not work in the app, the window says what, for example an import that Facet doesn't know, or a picture from outside of the folder.
 
@@ -1063,7 +1136,8 @@ Changes you haven't saved go in as you see them. If something may not work in th
     ├── main.cpp           starts it
     ├── README.md
     ├── .gitignore
-    └── qml/               your files, in the folders they were in
+    ├── qml/               your files, in the folders they were in
+    └── src/               your C++, if there is any
 
 - **A page that isn't a window** gets one around it, `AppWindow.qml`. It begins at the size the page gives itself, and on a phone it fills the screen, below the system's bars.
 - **Singletons** are declared. **Two components with the same name** in different folders work, too.
@@ -1072,14 +1146,14 @@ Changes you haven't saved go in as you see them. If something may not work in th
 **To build it,** open `CMakeLists.txt` in Quarry or Qt Creator with *File › Open File or Project…*, choose *Configure Project*, and press the green arrow. The first time takes
 a minute or so on a phone. If Quarry says that no device is connected, choose *Connect This Device* there. On Android, export into a folder that Quarry can open, such as `Documents`.
 
-**To go on designing,** press *Open in Facet* when it's done, or open the project's folder `qml`. The project has copies: what you change in the old folder doesn't reach it. When you
-add a file, add it to `QML_FILES` in `CMakeLists.txt` as well; Facet doesn't do that.
+**To go on designing,** press *Open in Facet* when it's done, or open the project's folder `qml`; with C++, the project's folder itself. The project has copies: what you change in the old folder doesn't reach it. When you
+add a file, add it to `QML_FILES` in `CMakeLists.txt` as well, C++ to `SOURCES`; Facet doesn't do that.
 
-**What's left for you:** the app's icon, permissions such as the camera, and C++, if you need any. [Tutorial 7](tutorials/7-into-an-app.md) explains the parts of such a project.
+**What's left for you:** the app's icon, and permissions such as the camera. [Tutorial 7](tutorials/7-into-an-app.md) explains the parts of such a project.
 
 ## Together with Quarry and Qt Creator
 
-Facet for the interface, a Qt IDE for the rest: C++, icons, permissions, building and installing.
+Facet for the interface and small classes behind it, a Qt IDE for the rest: large C++, a debugger, icons, permissions, building and installing.
 
 **On a computer,** open the project in Qt Creator and the folder with its QML files in Facet. Save in one, and the other takes the new version.
 
@@ -1122,6 +1196,8 @@ keyboard listens to that. The keyboard opens when you tap the text, not when Fac
 
 **With a real keyboard** all [keys](#keys) work, with Ctrl.
 
+**C++** can be written, but not built. The preview has [stand-ins](#stand-ins) for it, and Quarry builds it after the export.
+
 **Which folders.** Facet can open those in the shared storage, such as *Documents* and *Download*, and on memory cards. Android's file chooser also shows places like Google Drive; Facet can't open
 files from there. Copy them to the device first.
 
@@ -1146,6 +1222,7 @@ files from there. Copy them to the device first.
 | Find in All Files… | Shift+Command+F | Ctrl+Shift+F |
 | Go to Line… | Command+L | Ctrl+L |
 | Go to Definition | F12 | F12 |
+| Go to Its .h or .cpp | F4 | F4 |
 | Rename… | F2 | F2 |
 | Tidy Up | Option+Command+L | Ctrl+Alt+L |
 | Select More | Shift+Command+E | Ctrl+Shift+E |
@@ -1160,6 +1237,7 @@ files from there. Copy them to the device first.
 | Larger Text, Smaller Text | Command++, Command+− | Ctrl++, Ctrl+− |
 | Preview This File | Command+R | Ctrl+R |
 | Start Again | Shift+Command+R | Ctrl+Shift+R |
+| Build C++ | Command+B | |
 | Go to Problem | Command+E | Ctrl+E |
 | Messages | Shift+Command+M | Ctrl+Shift+M |
 | Manual | Command+? | F1 |
@@ -1370,7 +1448,11 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 
 **A layout ignores `width`.** In a `RowLayout` or `ColumnLayout`, use `Layout.preferredWidth` and `Layout.fillWidth`.
 
-**Suggestions don't come.** The file has to end in `.qml`. In comments and in texts there are none. After a mistake further up, Facet sometimes can't tell where it is.
+**A class in C++ is "not a type".** Does it have `Q_OBJECT` and `QML_ELEMENT`? Look at the status line, too: perhaps it couldn't be built. If you've just installed Qt or Apple's tools, choose *Preview › Build C++*.
+
+**A value from C++ doesn't follow.** The property needs `NOTIFY`, and the function that changes the value has to `emit` that signal.
+
+**Suggestions don't come.** The file has to end in `.qml`; in C++ files there are none yet. In comments and in texts there are none. After a mistake further up, Facet sometimes can't tell where it is.
 
 **The text is too small.** *View › Larger Text*, or **☰** on Android.
 
@@ -1378,7 +1460,8 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 
 - **Your files stay where they are.** Facet writes into them only when you save, or make a new page. Until then your changes are in [drafts](#files-and-folders) in Facet's own folder.
 - **It sends nothing.** There's no account, and it doesn't count what you do or look for updates. Only your own pages use the network, if you've written that. *Manual* opens this page in your browser.
-- **It remembers** the last file, the sizes and colors you chose, and the size of the text.
+- **It remembers** the last file, the sizes and colors you chose, the size of the text, what it may write by itself, and the folders whose C++ it may build.
+- **What it builds** is in `~/Library/Caches/Facet`, never in your folder. You can delete that at any time.
 - **On a Mac** these are in `~/Library/Preferences/com.facet.Facet.plist`, and the sample and the drafts are in `~/Library/Application Support/Facet`. What your previews keep with `Settings` is in
   `~/Library/Preferences/io.github.deveshrai.facet.Facet.plist`. You can delete all three. On Android they go with the app.
 
@@ -1390,7 +1473,9 @@ Facet is free software under the [GPL](../LICENSE), version 3 or later. The samp
 Facet is young. What you may look for and not find yet:
 
 - Replacing in all files at once, and renaming a property in all files that use it
-- Showing an app with its C++, by connecting to the running one
+- Building C++ on Android, and with other libraries than Qt's; suggestions in C++ files
+- Renaming something in C++ and in the pages at once
+- Connecting to an app that runs already
 - Going from a tap in the preview to the lines behind it, and changing colors and sizes in a panel
 - Turning the preview, other text sizes, and languages from right to left
 - Windows and Linux, iPhone and iPad

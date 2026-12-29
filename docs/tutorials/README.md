@@ -12,6 +12,7 @@ with the first; after the second you can go in any order.
 | 5 | [The weather](5-weather.md) | A forecast from the web | Made-up data first, then a server, loading and errors |
 | 6 | [A thermostat](6-thermostat.md) | A dial to turn, and a curve | Drawing, angles, touch, a control of your own |
 | 7 | [Into a real app](7-into-an-app.md) | A program to install | CMake, Quarry or Qt Creator, C++ |
+| 8 | [A page with C++ behind it](8-with-cpp.md) | How long a text takes to read | A class in C++, properties, functions, signals |
 
 The finished files are in [samples](../../samples). Get them with *Code › Download ZIP* on
 [the repository's page](https://github.com/deveshrai/facet), and open one of the folders in Facet.

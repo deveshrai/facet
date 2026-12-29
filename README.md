@@ -21,7 +21,9 @@ its own: you don't need Quarry to use it.
 
 ## What it does now
 
-- **Suggestions while you type:** properties, values, types, and your own ids and components.
+- **C++ behind the pages.** Begin a class, call its functions from the page, and on a Mac Facet builds it as you write and runs it in the
+  preview, without a project. On Android stand-ins take its place until Quarry builds the app.
+- **Suggestions while you type:** properties, values, types, and your own ids, components and C++ classes.
 - **12 pages to start from**, from a blank one to a dashboard or a chat.
 - **A toolbox with 100 components.** A click writes one at the cursor, with the imports it needs.
 - **Live preview.** What you type shows a moment later, saved or not. The app stays where it was: its
@@ -35,10 +37,10 @@ its own: you don't need Quarry to use it.
 - **Export as a Qt project** that Qt Creator and Quarry build into an app.
 - **A menu for everything:** right-click, or press and hold, in the text, on files, tabs and components. Rename, duplicate and move
   lines, tidy up, go to where a name comes from, change a color, wrap an object in a layout.
+- **Brackets and quotes close themselves**, and tidying up can be automatic, if you want that.
 - Tabs, undo for each file, find and replace, drafts of what isn't saved, and files changed by other programs.
 
-**What it can't show yet:** files that need types written in C++. An app that keeps its data in C++ shows
-without it, or not at all. Connecting to the real app is the answer to that, and comes later.
+**What it can't show yet:** C++ that needs other libraries than Qt's, and on Android any C++. The pages show with stand-ins then.
 
 ## What comes next
 
@@ -49,7 +51,7 @@ without it, or not at all. Connecting to the real app is the answer to that, and
    had typed them.
 4. **Drag and drop**, once the rest is solid.
 
-Your files stay plain QML. Facet adds nothing to them, so any other editor can open them.
+Your files stay plain QML and C++. Facet adds nothing to them, so any other editor can open them.
 
 [docs/PLAN.md](docs/PLAN.md) has the steps and the open questions, and the
 [issues](https://github.com/deveshrai/facet/issues) follow them.
@@ -99,5 +101,5 @@ It builds that way, but the result hasn't been run on an Intel Googlebook yet. P
 ## License
 
 Facet is under the [GPL-3.0](LICENSE) or later. The [samples](samples), the [pages to start from](pages) and the
-[toolbox's components](toolbox.txt) are under the [MIT license](LICENSES/MIT.txt), so that you can copy them into any app.
+[toolbox's components](toolbox.txt), and the [classes to start from](cpp), are under the [MIT license](LICENSES/MIT.txt), so that you can copy them into any app.
 What you make with Facet is yours, under any license.

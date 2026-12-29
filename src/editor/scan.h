@@ -34,9 +34,12 @@ public:
         int end;
     };
 
-    explicit Scan(const QString &text);
+    enum Language { Qml, Cpp }; // C++ only for its words, texts and brackets
+    explicit Scan(const QString &text, Language language = Qml);
 
     const QString text;
+    const Language language;
+    QList<std::pair<int, int>> directives; // lines that begin with #, and those they go on with
     QList<Token> tokens;
     QList<Block> blocks; // the first is the file
     QList<Import> imports;
@@ -53,6 +56,7 @@ public:
 
 private:
     void read();
+    int rawEnd(int quote) const;
     void nest();
     void declare(int block);
     QList<std::pair<int, int>> m_comments;

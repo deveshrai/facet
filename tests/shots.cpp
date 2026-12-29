@@ -322,8 +322,26 @@ Rectangle {
     save("toolbox"_L1, {editor(), preview()}, 1280);
     press("Files"_L1);
 
+    // C++: a new class, and one with the page that uses it
+    window->resize(900, 640);
+    open(copy("8 Reading time"_L1, "Reading"_L1));
+    work->allowCpp();
+    for (int i = 0; i < 300 && !(work->cpp() == Workspace::CppReady && work->session()->state() == Session::Running); ++i)
+        wait(100);
+    wait(1500);
+    preview().save(to + "/t8-end.png"_L1);
+    work->openName("TextStats.h"_L1);
+    wait();
+    {
+        const QImage code = editor();
+        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+        wait(800);
+        save("cpp"_L1, {editor(), code}, 1280);
+        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "close");
+    }
+
     // A new page
-    QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()));
+    QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
     wait(800);
     save("new"_L1, {editor()});
     work->stopPreview();

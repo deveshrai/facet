@@ -18,8 +18,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLibrary>
 #include <QLocalSocket>
 #include <QMutex>
+#include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -64,6 +66,23 @@ struct App
     }
     QQuickWindow *window() const { return qobject_cast<QQuickWindow *>(root); }
     QQuickItem *item() const { return qobject_cast<QQuickItem *>(root); }
+};
+
+// In an app that is built, qrc:/qt/qml/Shop/icons/bag.svg is icons/bag.svg beside its CMakeLists.txt, and
+// the module Shop is described in a file there. Here, the editor describes it.
+class Resources : public QQmlAbstractUrlInterceptor
+{
+public:
+    static inline QString module, folder;
+    QUrl intercept(const QUrl &url, DataType type) override
+    {
+        if (module.isEmpty() || url.scheme() != "qrc"_L1)
+            return url;
+        const QString in = "/qt/qml/"_L1 + QString(module).replace('.'_L1, '/'_L1) + '/'_L1, path = url.path();
+        if (!path.startsWith(in) || QFile::exists(':'_L1 + path))
+            return url;
+        return QUrl::fromLocalFile(folder + '/'_L1 + (type == QmldirFile && path == in + "qmldir"_L1 ? u"facet-qmldir"_s : path.sliced(in.size())));
+    }
 };
 
 // Collects what the page says, for the editor. It goes to the terminal, or Android's log, as well.
@@ -114,6 +133,7 @@ public:
         QMutexLocker lock(&m_mutex);
         return std::exchange(m_said, {});
     }
+    static inline QString sources; // the folder with the C++
     std::function<void()> some; // there is something to take. From any thread
 
 private:
@@ -132,6 +152,10 @@ private:
     void hear(QtMsgType type, const QMessageLogContext &c, const QString &text)
     {
         const bool wrong = type != QtDebugMsg && type != QtInfoMsg;
+        if (const QString path = QString::fromUtf8(c.file); !sources.isEmpty() && path.startsWith(sources + '/'_L1)) { // qDebug() in the C++ of the folder
+            add({text, path, c.line, 1, wrong});
+            return;
+        }
         const auto from = QUrl(QString::fromUtf8(c.file));
         if (from.scheme() != "file"_L1 && from.scheme() != "qrc"_L1) { // not by QML
             const QLatin1StringView category(c.category);
@@ -198,6 +222,12 @@ public:
         m_pass.setSingleShot(true);
         m_pass.setInterval(50);
         connect(&m_pass, &QTimer::timeout, this, &Viewer::passOn);
+        m_place.setSingleShot(true);
+        m_place.setInterval(200);
+        connect(&m_place, &QTimer::timeout, this, [this] { // should there be another preview, it goes there
+            if (const QWindow *w = window(); w && w->isVisible() && !(w->windowStates() & Qt::WindowMinimized))
+                tell({{"is"_L1, "moved"_L1}, {"x"_L1, w->x()}, {"y"_L1, w->y()}, {"width"_L1, w->width()}, {"height"_L1, w->height()}});
+        });
         m_ears.some = [this] {
             if (!QThread::isMainThread())
                 QMetaObject::invokeMethod(&m_pass, qOverload<>(&QTimer::start), Qt::QueuedConnection);
@@ -227,11 +257,15 @@ public:
         delete m_host;
     }
 
-    bool eventFilter(QObject *, QEvent *e) override
+    bool eventFilter(QObject *o, QEvent *e) override
     {
         switch (e->type()) {
         case QEvent::Expose: case QEvent::Hide: case QEvent::WindowStateChange:
             QTimer::singleShot(0, this, &Viewer::noteVisible);
+            break;
+        case QEvent::Move: case QEvent::Resize:
+            if (o == window())
+                m_place.start();
             break;
         case QEvent::MouseButtonRelease: case QEvent::TouchEnd: case QEvent::KeyRelease: case QEvent::Wheel:
             m_note.start(); // someone did something
@@ -292,6 +326,9 @@ private:
             m_ears.to(m_app ? m_app->engine.get() : nullptr);
         });
         const QUrl folder = m_url.adjusted(QUrl::RemoveFilename);
+        static Resources resources;
+        if (!Resources::module.isEmpty())
+            app->engine->addUrlInterceptor(&resources);
         m_ears.follow(app->engine.get(), folder);
         m_ears.to(app->engine.get());
         connect(app->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit);
@@ -597,7 +634,7 @@ Window {
     QRect m_geometry;
     QSize m_size;
     QJsonObject m_saved;
-    QTimer m_note;
+    QTimer m_note, m_place;
     int m_newest = 0;
     Ears m_ears;
     QTimer m_pass;
@@ -651,6 +688,7 @@ int runViewer(int argc, char *argv[])
     QCommandLineParser p;
     p.addOptions({{"viewer"_L1, {}, "file"_L1}, {"control"_L1, {}, "name"_L1}, {"run"_L1, {}, "n"_L1},
                   {"geometry"_L1, {}, "x,y,w,h"_L1}, {"testing"_L1, {}}});
+    p.addOptions({{"library"_L1, {}, "file"_L1}, {"plugins"_L1, {}, "folder"_L1}, {"sources"_L1, {}, "folder"_L1}, {"module"_L1, {}, "name"_L1}, {"top"_L1, {}, "folder"_L1}});
     p.process(app);
     QRect g;
     if (const auto n = p.value("geometry"_L1).split(','); n.size() == 4)
@@ -666,6 +704,23 @@ int runViewer(int argc, char *argv[])
     // connected each file there is a question to the editor, which took 8 seconds.
     QSslSocket::supportsSsl();
 #endif
+    const auto path = [&p](QLatin1StringView o) { return QUrl::fromPercentEncoding(p.value(o).toLatin1()); };
+    if (p.isSet("library"_L1)) {
+        if (const QString more = path("plugins"_L1); !more.isEmpty())
+            app.setLibraryPaths(app.libraryPaths() << more); // of Qt's modules that Facet itself doesn't have
+        Ears::sources = path("sources"_L1);
+        QLibrary l(path("library"_L1)); // for as long as this runs
+        l.setLoadHints(QLibrary::PreventUnloadHint);
+        const auto begin = reinterpret_cast<void (*)()>(l.resolve("facet_register"));
+        if (begin)
+            begin();
+        else
+            qWarning().noquote() << "Facet: the C++ can't be loaded:" << l.errorString();
+    }
+    Resources::module = p.value("module"_L1);
+    Resources::folder = path("top"_L1);
+    if (p.isSet("module"_L1)) // the types themselves are known without it
+        qmlRegisterModule(p.value("module"_L1).toLatin1().constData(), 1, 0);
     // Encoded, because Android takes arguments apart at spaces, and Macs take accents off letters.
     Viewer v(QUrl::fromEncoded(p.value("viewer"_L1).toLatin1()), p.value("control"_L1), p.value("run"_L1).toInt(), p.isSet("testing"_L1), g);
     return app.exec();

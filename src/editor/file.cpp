@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "file.h"
+#include "cpp.h"
 #include "drafts.h"
 #include "highlighter.h"
 
@@ -11,7 +12,7 @@
 #include <QTextCursor>
 
 File::File(const QString &path, QObject *parent)
-    : QObject(parent), m_path(path), m_highlighter(new Highlighter(&m_text))
+    : QObject(parent), m_path(path), m_highlighter(new Highlighter(&m_text, isCpp(path)))
 {
     m_text.setDocumentMargin(0); // like the documents Qt Quick makes itself
     m_pause.setSingleShot(true);
@@ -27,6 +28,8 @@ File::File(const QString &path, QObject *parent)
     connect(&m_text, &QTextDocument::undoAvailable, this, &File::undoChanged);
     connect(&m_text, &QTextDocument::redoAvailable, this, &File::undoChanged);
 }
+
+bool File::isCode() const { return isCpp(m_path); }
 
 QString File::name() const { return QFileInfo(m_path).fileName(); }
 

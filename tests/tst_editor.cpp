@@ -1027,7 +1027,7 @@ private slots:
 
     void newFile()
     {
-        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()));
+        QMetaObject::invokeMethod(window->findChild<QObject *>("starters"_L1), "show", Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
         QTest::qWait(300);
         picture("n-1-new"_L1);
         put("Shop"_L1);

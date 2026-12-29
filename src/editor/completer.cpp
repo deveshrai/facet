@@ -57,10 +57,13 @@ const QtTypes &QtTypes::get()
     return all;
 }
 
-Completer::Completer(const QString &text, const QStringList &components, Component component)
-    : m_scan(text), m_components(components)
+Completer::Completer(const QString &text, const QStringList &components, Component component, const QHash<QString, TypeInfo> &own)
+    : m_scan(text), m_components(components), m_own(own.keys())
 {
     m_modules = imported();
+    m_own.sort();
+    for (auto i = own.cbegin(); i != own.cend(); ++i)
+        m_types['@'_L1 + i.key()] = i.value();
     // The components of the folder that this file names.
     QSet<QString> used;
     for (const Scan::Block &b : std::as_const(m_scan.blocks))
@@ -271,6 +274,8 @@ static QString shown(QString type)
     type = plainType(type);
     if (type.startsWith('='_L1))
         return u"alias"_s;
+    if (type.startsWith('@'_L1))
+        return type.sliced(1);
     static const QHash<QString, QString> names{{u"QQuickItem"_s, u"Item"_s}, {u"QQuickAnchorLine"_s, u"anchor line"_s}, {u"QObject"_s, u"object"_s},
                                                {u"QJSValue"_s, u"var"_s}, {u"QQuickTransition"_s, u"Transition"_s}, {u"list<QQuickItem>"_s, u"items"_s}};
     if (const auto n = names.constFind(type); n != names.cend())
@@ -489,6 +494,8 @@ void Completer::types(bool asObject, bool inValue)
             add(b.component, '@'_L1 + b.component, u"in this file"_s, {}, -20);
     for (const QString &c : m_components)
         add(c, '@'_L1 + c, u"in this folder"_s, {}, -20);
+    for (const QString &c : std::as_const(m_own))
+        add(c, '@'_L1 + c, u"C++"_s, {}, -20);
     for (const QString &m : m_modules)
         if (const auto i = all.modules.constFind(m); i != all.modules.cend())
             for (auto t = i->types.begin(); t != i->types.end(); ++t)

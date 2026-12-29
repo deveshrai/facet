@@ -24,8 +24,8 @@ for p in sorted((root / 'pages').glob('*.qml')):
 
 # All that might go wrong at once
 odd = work / 'odd (1) $x;y' / 'app'
-def put(name, text):
-    f = odd / name
+def put(name, text, to=odd):
+    f = to / name
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(text if isinstance(text, bytes) else text.encode())
 put('start page.qml', '''import QtQuick
@@ -64,6 +64,39 @@ for n in ('pictures/a & b (1).png', 'pictures/$weird;name.png', 'icons/x.png', '
     put(n, png)
 cases.append((odd, 'start page.qml', "Bob's café & $co, 2: <\\new>", []))
 cases.append((odd, 'start page.qml', 'Only what it uses', ['some']))
+
+# C++: each kind of class, a page in a folder, and names that are there twice
+native = work / 'native' / 'app'
+def class_(kind, name, to):
+    for s in ('.h', '.cpp'):
+        put(f'{to}{name}{s}', (root / 'cpp' / (kind + s)).read_text().replace('NAME', name), native)
+put('Main.qml', '''import QtQuick
+import QtQuick.Controls
+import "pages"
+ApplicationWindow {
+    visible: true
+    Rows { id: rows }
+    Gauge { width: 50; height: 50; value: 0.5 }
+    Thing { id: thing; value: 50 }
+    ListView { id: view; anchors.fill: parent; model: rows; delegate: Text { required property string title; text: title } }
+    Sub { id: sub }
+    Component.onCompleted: if (Backend.sum(1, 2) !== 3 || thing.half !== 25 || view.count !== 3 || sub.n !== 3 || Look.size !== 24 || Store.find() !== "42") console.warn("wrong values")
+}
+''', native)
+put('pages/Sub.qml', 'import QtQuick\nItem { property int n: Backend.sum(rows.count, 0); Rows { id: rows } }\n', native)
+put('Look.qml', 'pragma Singleton\nimport QtQuick\nQtObject { readonly property int size: 24 }\n', native)
+class_('Backend', 'Backend', 'code/'); class_('Thing', 'Thing', 'code/'); class_('Rows', 'Rows', 'code/models/'); class_('Painted', 'Gauge', 'code/')
+put('code/Store.h', '#pragma once\n#include <QObject>\n#include <qqmlregistration.h>\nclass Store : public QObject\n{\n    Q_OBJECT\n    QML_ELEMENT\n    QML_SINGLETON\npublic:\n    Q_INVOKABLE QString find();\n};\n', native)
+put('code/Store.cpp', '#include "Store.h"\n#include <QSqlDatabase>\n#include <QSqlQuery>\nQString Store::find()\n{\n    QSqlDatabase d = QSqlDatabase::addDatabase("QSQLITE");\n    d.setDatabaseName(":memory:");\n    d.open();\n    QSqlQuery q("select 6 * 7");\n    q.next();\n    return q.value(0).toString();\n}\n', native)
+put('code/main.cpp', 'int main() { return 1; }\n', native)
+cases.append((native, 'Main.qml', 'With C++', []))
+cases.append((native, 'Main.qml', 'With C++ it uses', ['some']))
+twice = work / 'twice' / 'app'
+shutil.copytree(native, twice, dirs_exist_ok=True)
+put('other/Look.qml', 'import QtQuick\nItem { property int size: 5 }\n', twice)
+put('other/Show.qml', 'import QtQuick\nItem { property int n: look.size + Backend.sum(1, 1); Look { id: look } }\n', twice)
+(twice / 'Main.qml').write_text((twice / 'Main.qml').read_text().replace('import "pages"', 'import "pages"\nimport "other" as Other').replace('Sub { id: sub }', 'Sub { id: sub }\n    Other.Show { onNChanged: if (n !== 7) console.warn("the wrong Look") }'))
+cases.append((twice, 'Main.qml', 'C++ and names twice', []))
 
 env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
 bad = 0

@@ -36,6 +36,8 @@ ApplicationWindow {
         property real textSize: 0
         property string exportId
         property string exportPlace
+        property bool autoClose: true
+        property bool autoTidy: false
     }
 
     // The preview goes beside this window, on the side with room.
@@ -77,6 +79,23 @@ ApplicationWindow {
     function select(from, to) {
         editor.select(from, to)
         editor.forceActiveFocus()
+    }
+    // C++ that came from elsewhere isn't built, and so not run, before someone says so.
+    property var asked: []
+    readonly property bool page: (work.current?.path ?? "").endsWith(".qml") // not JavaScript or C++
+    readonly property bool cpp: work.isCode(work.current?.path ?? "")
+    function askToBuild() {
+        asked = asked.concat([work.folder])
+        Qt.callLater(() => { if (work.cpp === Workspace.AskCpp) mayBuild.open() }) // after the window is there
+    }
+    MessageDialog {
+        id: mayBuild
+        objectName: "mayBuild"
+        text: qsTr("Build the C++ in %1?").arg(work.folder.split("/").pop())
+        informativeText: qsTr("The preview then runs it, and it can do whatever any program on this computer can. So only say yes to code you trust.") + "\n\n"
+            + qsTr("Otherwise the pages are shown with stand-ins in its place. Preview › Build C++ asks again.")
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onButtonClicked: (button, role) => { if (button === MessageDialog.Yes) work.allowCpp() }
     }
     // While it's true, the text gets the focus without the on-screen keyboard: that comes with a tap
     // on the text, not when Facet starts, a file is opened or a menu closes.
@@ -191,7 +210,17 @@ ApplicationWindow {
         id: work
         editor: editor.textDocument
         textSize: settings.textSize
+        autoClose: settings.autoClose
+        autoTidy: settings.autoTidy
+        onTyped: suggestions.edited()
+        onCppChanged: {
+            if (cpp !== Workspace.AskCpp)
+                mayBuild.close() // it was about another folder
+            else if (!window.asked.includes(folder))
+                window.askToBuild()
+        }
         onCurrentChanged: cursor => {
+            suggestions.close()
             editor.cursorPosition = Math.min(cursor, editor.length)
             editor.forceActiveFocus()
         }
@@ -258,7 +287,7 @@ ApplicationWindow {
     }
     FileDialog {
         id: fileDialog
-        nameFilters: [qsTr("QML files (*.qml)"), qsTr("JavaScript files (*.js *.mjs)")]
+        nameFilters: [qsTr("Files Facet can open (*.qml *.js *.mjs *.h *.hpp *.cpp *.cc)"), qsTr("QML files (*.qml)"), qsTr("JavaScript files (*.js *.mjs)"), qsTr("C++ files (*.h *.hpp *.cpp *.cc)")]
         onAccepted: window.start(selectedFile)
     }
     FolderDialog { id: folderDialog; onAccepted: window.start(selectedFolder) }
@@ -341,7 +370,7 @@ ApplicationWindow {
     readonly property bool some: editor.selectionEnd > editor.selectionStart
     Action { id: cut; icon.name: "edit-cut"; text: qsTr("Cut"); enabled: window.some; onTriggered: editor.cut() }
     Action { id: copy; icon.name: "edit-copy"; text: qsTr("Copy"); enabled: window.some; onTriggered: editor.copy() }
-    Action { id: paste; icon.name: "edit-paste"; text: qsTr("Paste"); enabled: !!work.current && editor.canPaste; onTriggered: editor.paste() }
+    Action { id: paste; icon.name: "edit-paste"; text: qsTr("Paste"); enabled: !!work.current && editor.canPaste; onTriggered: work.paste() }
     Action { id: deleteIt; icon.name: "edit-delete"; text: qsTr("Delete"); enabled: window.some; onTriggered: editor.remove(editor.selectionStart, editor.selectionEnd) }
     Action { id: selectAll; icon.name: "edit-select-all"; text: qsTr("Select All"); enabled: editor.length > 0; onTriggered: { editor.forceActiveFocus(); editor.selectAll() } }
     Action { id: selectMore; icon.name: "select-more"; text: qsTr("Select More"); shortcut: "Ctrl+Shift+E"; enabled: editor.length > 0; onTriggered: window.selectPart(work.larger(editor.selectionStart, editor.selectionEnd)) }
@@ -361,9 +390,14 @@ ApplicationWindow {
     Action { id: toLine; icon.name: "go-line"; text: qsTr("Go to Line…"); shortcut: "Ctrl+L"; enabled: !!work.current; onTriggered: window.askForLine() }
     Action { id: findOn; icon.name: "go-next"; text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
     Action { id: findBack; icon.name: "go-previous"; text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }
-    Action { id: complete; icon.name: "suggestions"; text: qsTr("Suggestions"); shortcut: Qt.platform.os === "osx" ? "Meta+Space" : "Ctrl+Space"; enabled: !!work.current; onTriggered: { editor.forceActiveFocus(); suggestions.suggest(true) } }
-    Action { id: insertOne; icon.name: "insert-object"; text: qsTr("Insert Component…"); shortcut: "Ctrl+Shift+I"; enabled: !!work.current; onTriggered: window.openTools() }
+    Action { id: complete; icon.name: "suggestions"; text: qsTr("Suggestions"); shortcut: Qt.platform.os === "osx" ? "Meta+Space" : "Ctrl+Space"; enabled: window.page; onTriggered: { editor.forceActiveFocus(); suggestions.suggest(true) } }
+    Action { id: insertOne; icon.name: "insert-object"; text: qsTr("Insert Component…"); shortcut: "Ctrl+Shift+I"; enabled: window.page; onTriggered: window.openTools() }
     Action { id: comment; icon.name: "comment"; text: qsTr("Comment"); shortcut: "Ctrl+/"; enabled: !!work.current; onTriggered: work.toggleComment(editor.selectionStart, editor.selectionEnd) }
+    Action { id: other; icon.name: "go-other"; text: work.current?.name.includes(".h") ? qsTr("Go to Its .cpp") : qsTr("Go to Its .h"); shortcut: "F4"; enabled: window.cpp && work.hasOther(); onTriggered: work.openOther() }
+    Action { id: newClass; icon.name: "class-new"; text: qsTr("New C++ Class…"); enabled: work.folder !== ""; onTriggered: starters.show("", true) }
+    Action { id: buildCpp; icon.name: "build"; text: qsTr("Build C++"); shortcut: "Ctrl+B"; enabled: work.cpp !== Workspace.NoCpp && !work.mobile; onTriggered: work.cpp === Workspace.AskCpp ? window.askToBuild() : work.buildCpp() }
+    Action { id: autoClose; icon.name: "auto-close"; text: qsTr("Close Brackets and Quotes"); checkable: true; checked: settings.autoClose; onToggled: settings.autoClose = checked }
+    Action { id: autoTidy; icon.name: "tidy"; text: qsTr("Tidy Up Automatically"); checkable: true; checked: settings.autoTidy; onToggled: settings.autoTidy = checked }
     Action { id: larger; icon.name: "zoom-in"; text: qsTr("Larger Text"); shortcut: StandardKey.ZoomIn; onTriggered: settings.textSize = Math.min(settings.textSize + 1, 20) }
     Action { id: smaller; icon.name: "zoom-out"; text: qsTr("Smaller Text"); shortcut: StandardKey.ZoomOut; onTriggered: settings.textSize = Math.max(settings.textSize - 1, -5) }
     Action { id: previewThis; icon.name: "media-playback-start"; text: qsTr("Preview This File"); shortcut: "Ctrl+R"; enabled: !!work.current; onTriggered: { window.started = true; window.preview(work.current) } }
@@ -380,6 +414,7 @@ ApplicationWindow {
         Menu {
             title: qsTr("File")
             MenuItem { action: newFile }
+            MenuItem { action: newClass }
             MenuItem { action: openFile }
             MenuItem { action: openFolder }
             MenuSeparator {}
@@ -413,6 +448,7 @@ ApplicationWindow {
             MenuItem { action: insertOne }
             MenuSeparator {}
             MenuItem { action: definition }
+            MenuItem { action: other }
             MenuItem { action: toLine }
             MenuItem { action: renameIt }
             MenuSeparator {}
@@ -424,6 +460,9 @@ ApplicationWindow {
             MenuItem { action: moveDown }
             MenuItem { action: indent }
             MenuItem { action: outdent }
+            MenuSeparator {}
+            MenuItem { action: autoClose }
+            MenuItem { action: autoTidy }
         }
         Menu {
             title: qsTr("View")
@@ -435,6 +474,7 @@ ApplicationWindow {
             MenuItem { action: previewThis }
             MenuItem { action: previewAgain }
             MenuItem { action: stop }
+            MenuItem { action: buildCpp }
             MenuSeparator {}
             MenuItem { action: toProblem }
             MenuItem { action: messages }
@@ -450,6 +490,7 @@ ApplicationWindow {
         id: more
         touch: true
         Entry { action: newFile }
+        Entry { action: newClass }
         Entry { action: openFile }
         Entry { action: openFolder }
         Entry { icon.name: "code"; text: qsTr("Files of %1").arg(work.folder.split("/").pop()); visible: !side.visible; onTriggered: { drawer.tab = 0; drawer.open() } }
@@ -465,6 +506,8 @@ ApplicationWindow {
         Entry { action: findAll }
         Entry { action: toLine }
         Entry { action: tidy }
+        Entry { action: autoTidy }
+        Entry { action: autoClose }
         Entry { action: larger }
         Entry { action: smaller }
         Entry { action: previewAgain }
@@ -533,6 +576,7 @@ ApplicationWindow {
         }
         PlainMenu {
             id: into
+            visible: window.page
             icon.name: "wrap"
             title: window.spot.object ? qsTr("Put %1 into").arg(window.spot.object) : qsTr("Put into")
             touch: window.mobile
@@ -546,8 +590,9 @@ ApplicationWindow {
         Entry { action: tidy; keys: work.keys(tidy.shortcut) }
         Entry { icon.name: renameIt.icon.name; text: qsTr("Rename “%1”…").arg(window.spot.word ?? ""); keys: work.keys(renameIt.shortcut); visible: !!window.spot.word; onTriggered: { editor.cursorPosition = window.spotAt; window.renameSpot() } }
         PlainMenu.Line {}
-        Entry { action: complete; keys: work.keys(complete.shortcut) }
-        Entry { action: insertOne; keys: work.keys(insertOne.shortcut) }
+        Entry { action: complete; keys: work.keys(complete.shortcut); visible: window.page }
+        Entry { action: insertOne; keys: work.keys(insertOne.shortcut); visible: window.page }
+        Entry { action: other; keys: work.keys(other.shortcut); visible: window.cpp }
         PlainMenu.Line {}
         Entry { action: find; keys: work.keys(find.shortcut) }
         Entry { action: replaceIt; keys: work.keys(replaceIt.shortcut) }
@@ -570,6 +615,7 @@ ApplicationWindow {
         Entry { icon.name: "document-code"; text: qsTr("Open"); visible: !fileMenu.folder; onTriggered: work.openName(fileMenu.path) }
         Entry { icon.name: previewThis.icon.name; text: qsTr("Preview"); visible: !fileMenu.folder && fileMenu.path.endsWith(".qml"); onTriggered: { work.openName(fileMenu.path); previewThis.trigger() } }
         Entry { icon.name: newFile.icon.name; text: qsTr("New File Here…"); onTriggered: starters.show(fileMenu.into) }
+        Entry { icon.name: newClass.icon.name; text: qsTr("New C++ Class Here…"); onTriggered: starters.show(fileMenu.into, true) }
         Entry { icon.name: "folder-new"; text: qsTr("New Folder Here…"); onTriggered: window.newFolder(fileMenu.into) }
         PlainMenu.Line { visible: !fileMenu.top; height: visible ? implicitHeight : 0 }
         Entry { icon.name: renameIt.icon.name; text: qsTr("Rename…"); visible: !fileMenu.top; onTriggered: window.renameFile(fileMenu.path, fileMenu.folder) }
@@ -622,7 +668,7 @@ ApplicationWindow {
     NewFile {
         id: starters
         work: work
-        onCreated: window.preview(work.current)
+        onCreated: if (window.page) window.preview(work.current)
     }
     Drawer {
         id: drawer
@@ -698,7 +744,7 @@ ApplicationWindow {
                     visible: !side.visible
                     text: "+"
                     Accessible.name: insertOne.text
-                    enabled: !!work.current
+                    enabled: window.page
                     onClicked: window.openTools()
                 }
                 Row {
@@ -722,12 +768,14 @@ ApplicationWindow {
                     ToolTip.text: qsTr("Light or dark, in the preview")
                 }
                 Tool {
-                    strong: !work.running || work.hidden || work.previewed !== work.current?.path
+                    // With C++ in the editor it's about the page before
+                    readonly property bool here: work.previewed === work.current?.path || (!window.page && work.previewed !== "")
+                    strong: !work.running || work.hidden || !here
                     text: work.running && !strong ? qsTr("Stop") : qsTr("Preview")
                     enabled: !!work.current
                     onClicked: {
                         window.started = true
-                        if (work.running && work.hidden && work.previewed === work.current.path)
+                        if (work.running && work.hidden && here)
                             work.showPreview()
                         else if (strong)
                             window.preview(work.current)
@@ -994,7 +1042,9 @@ ApplicationWindow {
                         : again.running ? qsTr("The preview crashed and is back.")
                         : back.running ? qsTr("Your changes from last time are back, not saved yet: %1").arg(back.names)
                         : status.trouble ? qsTr("%1, line %2: %3").arg(work.messages.troubleName).arg(work.messages.troubleLine).arg(work.messages.trouble)
+                        : work.cpp === Workspace.CppBuilding ? qsTr("Building the C++…")
                         : work.hidden ? qsTr("%1 is in the preview, which is out of sight.").arg(work.previewed.split("/").pop())
+                        : work.running && work.standIns ? qsTr("%1 is in the preview, with stand-ins for the C++. %2").arg(work.previewed.split("/").pop()).arg(work.cppMissing ? work.cppMissing + "." : "")
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())
                         : qsTr("No preview")
                 }
@@ -1114,7 +1164,7 @@ ApplicationWindow {
                     spacing: 8
                     Pic {
                         paths: !entry.it.folder ? Icons.file(entry.text) : Icons.paths[list.closed[entry.it.path] ? "folder" : "folder, open"]
-                        color: entry.it.folder ? Theme.accent : entry.text.endsWith(".qml") ? Icons.color("Buttons") : Icons.color("Text")
+                        color: entry.it.folder ? Theme.accent : entry.text.endsWith(".qml") ? Icons.color("Buttons") : work.isCode(entry.text) ? Icons.color("Shapes and pictures") : Icons.color("Text")
                     }
                     Label {
                         Layout.fillWidth: true

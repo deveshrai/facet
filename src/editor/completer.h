@@ -24,7 +24,8 @@ public:
     // The text of the component of that name in the same folder; null if there is none.
     using Component = std::function<QString(const QString &name)>;
 
-    Completer(const QString &text, const QStringList &components, Component component);
+    // `own`: types written in C++, by their names
+    Completer(const QString &text, const QStringList &components, Component component, const QHash<QString, TypeInfo> &own = {});
 
     struct Result
     {
@@ -57,6 +58,7 @@ private:
 
     Scan m_scan;
     const QStringList m_components;
+    QStringList m_own;
     QHash<QString, TypeInfo> m_types; // those of this file and its neighbors
     QHash<QString, QString> m_ids; // and their types
     QStringList m_modules;

@@ -26,13 +26,25 @@ static QString program()
     return other.isEmpty() ? QCoreApplication::applicationFilePath() : other;
 }
 
-Workspace::Workspace(QObject *parent) : QObject(parent), m_session(program())
+Workspace::Workspace(QObject *parent)
+    : QObject(parent),
+      m_native([this](const QString &path) {
+          const File *f = opened(path);
+          return f ? f->bytes() : QByteArray();
+      }),
+      m_session(program())
 {
+    connect(&m_native, &Native::stateChanged, this, &Workspace::lookAtCpp);
     connect(&m_session, &Session::stateChanged, this, &Workspace::runningChanged);
     connect(&m_session, &Session::problemChanged, this, [this] { markProblem(); emit problemChanged(); });
     connect(&m_session, &Session::crashedAndBack, this, &Workspace::crashedAndBack);
-    connect(&m_session, &Session::said, &m_messages, &Messages::add);
-    connect(&m_session, &Session::silent, &m_messages, &Messages::clear);
+    connect(&m_session, &Session::said, &m_messages, [this](QList<Message> all) {
+        for (Message &m : all)
+            if (m.file.contains('/' + Session::standInFolder + '/'))
+                m = m_native.inHeader(m);
+        m_messages.add(all);
+    });
+    connect(&m_session, &Session::silent, &m_messages, &Messages::begin);
     m_keep.setSingleShot(true);
     m_keep.setInterval(500);
     connect(&m_keep, &QTimer::timeout, this, &Workspace::keepDrafts);
@@ -115,6 +127,8 @@ void Workspace::setEditor(QQuickTextDocument *e)
     m_editor = e;
     if (m_current)
         inEditor(m_current->text());
+    if (e)
+        e->parent()->installEventFilter(this);
     emit editorChanged();
 }
 
@@ -136,12 +150,87 @@ void Workspace::setProblem(const QString &p)
     emit problemChanged();
 }
 
-QString Workspace::problemName() const { return m_problem.isEmpty() ? QFileInfo(m_session.problemFile()).fileName() : QString(); }
+Message Workspace::compilerMistake() const { return m_native.state() == Native::Failed ? m_native.mistake() : Message(); }
+
+// What Facet itself couldn't do, then what the compiler says, then the preview
+QString Workspace::problem() const
+{
+    if (!m_problem.isEmpty())
+        return m_problem;
+    const Message m = compilerMistake();
+    return m.text.isEmpty() ? m_session.problem() : m.text.section('\n', 0, 0);
+}
+
+QString Workspace::problemName() const
+{
+    const Message m = compilerMistake();
+    return !m_problem.isEmpty() ? QString() : QFileInfo(m.text.isEmpty() ? m_session.problemFile() : m.file).fileName();
+}
+
+int Workspace::problemLine() const
+{
+    const Message m = compilerMistake();
+    return !m_problem.isEmpty() ? 0 : m.text.isEmpty() ? m_session.problemLine() : m.line;
+}
 
 void Workspace::markProblem()
 {
+    const Message m = compilerMistake();
     for (File *f : std::as_const(m_files))
-        f->setWrongLine(f->path() == m_session.problemFile() ? m_session.problemLine() : 0);
+        f->setWrongLine(f->path() == m_session.problemFile() ? m_session.problemLine() : f->path() == m.file ? m.line : 0);
+}
+
+// ---- C++
+
+void Workspace::lookAtCpp()
+{
+    const Native::State s = m_native.state();
+    if (s != Native::Building)
+        m_messages.setBuilt(m_native.said());
+    // Until there is something new, the preview goes on with what it has
+    if (s != Native::Building || !m_native.library().isEmpty()) {
+        Session::Native n;
+        n.also = m_native.module();
+        n.folder = m_native.folder();
+        for (const QString &p : std::as_const(m_names))
+            if (!n.also.isEmpty() && p.endsWith(".qml"))
+                n.pages << p;
+        if (!m_native.library().isEmpty()) {
+            n.library = m_native.library();
+            n.module = Native::name;
+            n.plugins = m_native.plugins();
+        } else {
+            n.standIns = m_native.standIns();
+        }
+        m_standIns = !n.standIns.isEmpty();
+        if (s != Native::Building)
+            m_session.setNative(n);
+        if (std::exchange(m_waiting, false))
+            m_session.show(m_previewed, m_waitGeometry, m_waitAgain);
+    }
+    markProblem();
+    emit cppChanged();
+    emit problemChanged();
+}
+
+QString Workspace::pageToShow() const
+{
+    if (!m_previewed.isEmpty() && m_previewed.startsWith(m_folder + '/') && QFileInfo::exists(m_previewed))
+        return m_previewed;
+    QString page;
+    for (const QString &n : m_names)
+        if (n.endsWith("main.qml", Qt::CaseInsensitive))
+            return m_folder + '/' + n;
+        else if (page.isEmpty() && n.endsWith(".qml"))
+            page = m_folder + '/' + n;
+    return page;
+}
+
+void Workspace::refresh()
+{
+    m_session.refresh();
+    if (m_native.state() != Native::Nothing)
+        m_native.changed();
 }
 
 QUrl Workspace::url(const QString &path) const { return QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()); }
@@ -205,10 +294,11 @@ bool Workspace::open(const QUrl &url)
         setFolder(path);
         // Main.qml is where most apps start.
         const auto main = std::find_if(m_names.cbegin(), m_names.cend(), [](const QString &n) { return n.endsWith("main.qml", Qt::CaseInsensitive); });
+        const auto page = std::find_if(m_names.cbegin(), m_names.cend(), [](const QString &n) { return n.endsWith(".qml", Qt::CaseInsensitive); });
         if (m_names.isEmpty())
             setProblem(tr("There are no QML files in %1").arg(info.fileName()));
         else
-            openName(main != m_names.cend() ? *main : m_names.first());
+            openName(main != m_names.cend() ? *main : page != m_names.cend() ? *page : m_names.first());
         leaveOthers();
         return !m_names.isEmpty();
     }
@@ -255,7 +345,7 @@ void Workspace::list()
     QStringList names, folders{m_folder};
     for (qsizetype i = 0; i < folders.size() && folders.size() < 200 && names.size() < 2000; ++i) {
         const QDir d(folders[i]);
-        for (const QFileInfo &f : d.entryInfoList({"*.qml", "*.js", "*.mjs"}, QDir::Files, QDir::Name))
+        for (const QFileInfo &f : d.entryInfoList({"*.qml", "*.js", "*.mjs", "*.h", "*.hpp", "*.hh", "*.hxx", "*.cpp", "*.cc", "*.cxx"}, QDir::Files, QDir::Name))
             names << QDir(m_folder).relativeFilePath(f.filePath());
         for (const QFileInfo &f : d.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name))
             if (!f.fileName().startsWith("build") && !f.fileName().endsWith(".app") && f.fileName() != "node_modules")
@@ -263,7 +353,12 @@ void Workspace::list()
     }
     m_watcher.addPaths(folders);
     m_names = names;
+    QStringList code;
+    for (const QString &n : std::as_const(names))
+        if (isCpp(n))
+            code << m_folder + '/' + n;
     emit folderChanged();
+    m_native.setFolder(m_folder, code);
 }
 
 void Workspace::openName(const QString &name) { openFile(m_folder + '/' + name); }
@@ -274,7 +369,7 @@ File *Workspace::openFile(const QString &path, const Draft *draft)
         if (f->path() == path) {
             setProblem({});
             if (draft && !f->modified() && f->restore(*draft)) {
-                m_session.setText(path, f->plain());
+                f->isCode() ? m_native.changed() : m_session.setText(path, f->plain());
                 if (f == m_current)
                     emit currentChanged(f->cursor);
             }
@@ -310,10 +405,18 @@ File *Workspace::openFile(const QString &path, const Draft *draft)
     connect(f, &File::edited, this, keep);
     if (draft)
         keep();
-    connect(f, &File::changed, this, [this, f] { m_session.setText(f->path(), f->plain()); });
+    connect(f, &File::changed, this, [this, f] {
+        if (f->isCode())
+            m_native.changed();
+        else
+            m_session.setText(f->path(), f->plain());
+    });
     m_watcher.addPath(path);
     m_files << f;
-    m_session.setText(path, f->plain());
+    if (!f->isCode())
+        m_session.setText(path, f->plain());
+    else if (draft)
+        m_native.changed();
     emit filesChanged();
     show(f);
     return f;
@@ -324,6 +427,7 @@ void Workspace::show(File *f)
     if (f == m_current)
         return;
     m_current = f;
+    m_closers.clear();
     if (m_editor && f)
         inEditor(f->text());
     markProblem();
@@ -343,9 +447,12 @@ void Workspace::close(File *f)
     }
     m_files.removeAt(i);
     m_watcher.removePath(f->path());
-    m_session.forget(f->path());
     m_edited.remove(f);
     m_drafts.remove(f->path());
+    if (f->isCode())
+        m_native.changed(); // changes that were thrown away
+    else
+        m_session.forget(f->path());
     f->disconnect(this); // it may have a last word about its text waiting
     f->deleteLater();
     emit filesChanged();
@@ -356,6 +463,12 @@ bool Workspace::save(File *f)
 {
     if (!f)
         return false;
+    if (m_autoTidy) {
+        const QString t = f->plain();
+        const Scan::Language l = f->isCode() ? Scan::Cpp : Scan::Qml;
+        if (Edits::whole(Scan(t, l))) // with a bracket missing, too much would move
+            Edits::tidy(f->text(), t, {0, int(t.size())}, l);
+    }
     if (!f->save()) {
         setProblem(tr("Can't save %1: %2").arg(f->name(), f->error()));
         return false;
@@ -372,10 +485,16 @@ bool Workspace::saveAll()
 void Workspace::preview(File *f, const QRect &geometry)
 {
     if (f)
-        m_previewed = f->path();
+        m_previewed = f->path().endsWith(".qml", Qt::CaseInsensitive) ? f->path() : pageToShow();
     if (m_previewed.isEmpty())
         return;
     emit previewedChanged();
+    if (m_native.building() && m_native.library().isEmpty()) {
+        m_waiting = true;
+        m_waitGeometry = geometry;
+        m_waitAgain = !f;
+        return;
+    }
     m_session.show(m_previewed, geometry, !f);
 }
 
@@ -384,6 +503,8 @@ void Workspace::look(int width, int height, int scheme) { m_session.setLook({wid
 // What can't be shown comes first, then what went wrong in what is shown.
 int Workspace::goToProblem()
 {
+    if (const Message m = compilerMistake(); m.line > 0)
+        return goTo(m.file, m.line);
     if (m_session.problemLine() > 0)
         return goTo(m_session.problemFile(), m_session.problemLine());
     return goTo(m_messages.newestMistake().file, m_messages.troubleLine());
@@ -508,7 +629,11 @@ QVariantMap Workspace::offers(int position, const QString &composing, bool asked
     for (const QString &n : std::as_const(m_names))
         if (const QFileInfo f(m_folder + '/' + n); f.suffix() == "qml" && f.dir() == dir && f.fileName()[0].isUpper() && f.filePath() != m_current->path())
             components << f.completeBaseName();
-    Completer completer(text, components, [&](const QString &n) { return componentText(dir.filePath(n + ".qml")); });
+    QHash<QString, TypeInfo> own; // in C++
+    for (const CppClass &c : m_native.types().all())
+        if (!c.qml.isEmpty())
+            own.insert(c.qml, m_native.types().info(c));
+    Completer completer(text, components, [&](const QString &n) { return componentText(dir.filePath(n + ".qml")); }, own);
     const Completer::Result r = completer.at(position + int(composing.size()), asked);
     static const char *kinds[] = {"property", "handler", "method", "type", "value", "id", "word", "module", "color"};
     QVariantList list;
@@ -586,7 +711,7 @@ QString Workspace::freeName(const QString &like, const QString &into) const
 {
     const QDir dir(into.isEmpty() ? m_folder : m_folder + '/' + into);
     QString n = like;
-    for (int i = 2; dir.exists(n + ".qml"); ++i)
+    for (int i = 2; dir.exists(n + ".qml") || dir.exists(n + ".h") || dir.exists(n + ".cpp"); ++i)
         n = like + QString::number(i);
     return n;
 }

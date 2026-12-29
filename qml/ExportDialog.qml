@@ -17,7 +17,8 @@ Popup {
     property bool project: false // the folder is part of one already
     property string wrong
     property string done // the path of what was made
-    readonly property var plan: visible && page.currentText ? work.exportPlan(page.currentText, all.checked) : ({ code: [], others: [], notes: [], wrong: "" })
+    property string further // and what of it to open in Facet
+    readonly property var plan: visible && page.currentText ? work.exportPlan(page.currentText, all.checked) : ({ code: [], native: [], others: [], notes: [], wrong: "" })
     signal exported(string id, string place)
     signal goThere(string path)
     signal accessNeeded() // on Android, to the shared folders
@@ -48,6 +49,7 @@ Popup {
         wrong = r.wrong
         if (wrong)
             return
+        further = r.open
         done = r.path
         exported(id.text, where)
     }
@@ -139,7 +141,8 @@ Popup {
                 color: Theme.faint
                 text: popup.done ? popup.done
                     : popup.plan.wrong ? popup.plan.wrong
-                    : qsTr("QML and JavaScript files: %1, pictures and others: %2, together %3.").arg(popup.plan.code.length).arg(popup.plan.others.length).arg(popup.plan.size) + " "
+                    : qsTr("QML and JavaScript files: %1, ").arg(popup.plan.code.length) + (popup.plan.native.length ? qsTr("C++ files: %1, ").arg(popup.plan.native.length) : "")
+                      + qsTr("pictures and others: %1, together %2.").arg(popup.plan.others.length).arg(popup.plan.size) + " "
                       + qsTr("Changes that aren't saved go in as you see them.")
             }
             Repeater {
@@ -152,14 +155,14 @@ Popup {
                 visible: popup.done !== ""
                 wrapMode: Text.Wrap
                 color: Theme.text
-                text: popup.work.mobile ? qsTr("Open its CMakeLists.txt in Quarry, choose Configure Project, and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
-                                        : qsTr("Open its CMakeLists.txt in Qt Creator, choose Configure Project, and press the green arrow. To go on designing there, open its folder qml in Facet: what you change in the old folder doesn't reach the project.")
+                text: popup.work.mobile ? qsTr("Open its CMakeLists.txt in Quarry, choose Configure Project, and press the green arrow. To go on designing there, open %1 in Facet: what you change in the old folder doesn't reach the project.").arg(popup.further === popup.done ? qsTr("the project's folder") : qsTr("its folder qml"))
+                                        : qsTr("Open its CMakeLists.txt in Qt Creator, choose Configure Project, and press the green arrow. To go on designing there, open %1 in Facet: what you change in the old folder doesn't reach the project.").arg(popup.further === popup.done ? qsTr("the project's folder") : qsTr("its folder qml"))
             }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 Tool { visible: popup.done !== "" && !popup.work.mobile; text: Qt.platform.os === "osx" ? qsTr("Show in Finder") : qsTr("Show in Folder"); onClicked: popup.work.showInFolder(popup.done + "/CMakeLists.txt") }
-                Tool { visible: popup.done !== ""; text: qsTr("Open in Facet"); onClicked: { popup.close(); popup.goThere(popup.done + "/qml") } }
+                Tool { visible: popup.done !== ""; text: qsTr("Open in Facet"); onClicked: { popup.close(); popup.goThere(popup.further) } }
                 Tool { text: popup.done ? qsTr("Done") : qsTr("Cancel"); strong: popup.done !== ""; onClicked: popup.close() }
                 Tool { visible: !popup.done; strong: true; text: qsTr("Export"); enabled: name.text.trim() !== "" && !popup.plan.wrong; onClicked: popup.make() }
             }

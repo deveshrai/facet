@@ -3,6 +3,7 @@
 
 #include "message.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -55,6 +56,22 @@ public:
     Q_ENUM(Scheme)
     void setLook(const QSize &size, Scheme scheme);
 
+    // The C++ that goes with the pages: a library to load, and the module its types are in; or else
+    // stand-ins in QML by their names, with " singleton" after those that are. `also`: another name
+    // that pages may import it by. If any of it is different, the preview starts again, where it was.
+    struct Native
+    {
+        QString library, module, also, plugins, folder;
+        QHash<QString, QByteArray> standIns;
+        QStringList pages; // the QML files of the module `also`, from the folder
+        bool operator==(const Native &o) const
+        {
+            return library == o.library && also == o.also && folder == o.folder && standIns == o.standIns; // the pages go to the preview like any change
+        }
+    };
+    void setNative(const Native &n);
+    static const QString standInFolder, moduleFile; // which aren't there
+
     // For tests: the value of an expression in the running file.
     void ask(const QString &expression);
     void crash();
@@ -79,10 +96,14 @@ private:
     void sendChange();
     QStringList entries(const QString &folder) const;
     QByteArray qmldir(const QString &folder) const;
+    QByteArray moduleLines() const, nativeStandIns() const;
+    QByteArray nativeLines(const QString &folder) const;
     void restart();
     void fromViewer(const QJsonObject &o);
     void tell(const QJsonObject &o);
     bool contents(const QString &path, QByteArray *out) const;
+    bool serve(const QString &path, QByteArray *out);
+    bool servesFolder(const QString &path) const;
 
     std::unique_ptr<Starter> m_starter;
     std::unique_ptr<PreviewLink> m_link;
@@ -92,6 +113,7 @@ private:
     QHash<QString, QString> m_unreadable; // files with a syntax error, and which
     QString m_file, m_problem, m_where, m_fromViewer;
     QRect m_geometry;
+    Native m_native;
     QSize m_size;
     Scheme m_scheme = AsSystem;
     int m_line = 0;
@@ -106,6 +128,7 @@ private:
     bool m_lastWords = false; // what it said before it crashed stays
     bool m_loaded = false; // the viewer has something on screen
     QHash<QString, QByteArray> m_served; // files the preview asked for, as it got them
+    QHash<QString, QDateTime> m_read; // others in the folder that it has read by itself, such as pictures
     QHash<QString, QStringList> m_folders; // and what was in the folders
     void sendFolders();
     QTimer m_restart, m_answer;

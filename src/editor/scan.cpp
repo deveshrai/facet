@@ -3,15 +3,27 @@
 
 using namespace Qt::StringLiterals;
 
-Scan::Scan(const QString &t) : text(t)
+Scan::Scan(const QString &t, Language l) : text(t), language(l)
 {
     read();
     nest();
+    if (language == Cpp)
+        return;
     for (int i = 0; i < blocks.size(); ++i)
         declare(i);
 }
 
 static bool letter(QChar c) { return c.isLetterOrNumber() || c == '_' || c == '$'; }
+
+// Of C++'s R"x(text)x"; the quotation mark is the one before the x.
+int Scan::rawEnd(int quote) const
+{
+    const qsizetype open = text.indexOf('('_L1, quote);
+    if (open < 0 || open - quote > 17)
+        return quote + 1;
+    const qsizetype e = text.indexOf(')'_L1 + text.sliced(quote + 1, open - quote - 1) + '"'_L1, open);
+    return e < 0 ? int(text.size()) : int(e + open - quote + 1);
+}
 
 void Scan::read()
 {
@@ -32,9 +44,15 @@ void Scan::read()
             const qsizetype e = text.indexOf("*/"_L1, i + 2);
             m_comments << std::pair(i, e < 0 ? n + 1 : int(e) + 2);
             i = e < 0 ? n : int(e) + 2;
+        } else if (c == '#' && language == Cpp && newLine) {
+            int e = i;
+            while (e < n && (text[e] != '\n' || (e > 0 && text[e - 1] == '\\')))
+                ++e;
+            directives << std::pair(i, e);
+            i = e;
         } else {
             Token t{Token::Sign, i, i + 1, std::exchange(newLine, false)};
-            if (c == '"' || c == '\'' || c == '`') {
+            if (c == '"' || c == '\'' || (c == '`' && language == Qml)) {
                 t.kind = Token::String;
                 int e = i + 1;
                 while (e < n && text[e] != c && (text[e] != '\n' || c == '`'))
@@ -42,12 +60,26 @@ void Scan::read()
                 t.to = e < n && text[e] == c ? e + 1 : qMin(e, n);
             } else if (c.isDigit()) {
                 t.kind = Token::Number;
-                while (t.to < n && (letter(text[t.to]) || (text[t.to] == '.' && t.to + 1 < n && text[t.to + 1].isDigit())))
+                while (t.to < n && (letter(text[t.to]) || (t.to + 1 < n && text[t.to + 1].isLetterOrNumber()
+                                                           && ((text[t.to] == '.' && text[t.to + 1].isDigit()) || (text[t.to] == '\'' && language == Cpp)))))
                     ++t.to;
             } else if (letter(c)) {
                 t.kind = Token::Word;
                 while (t.to < n && letter(text[t.to]))
                     ++t.to;
+                // u"text", LR"(text)"
+                if (language == Cpp && t.to < n && text[t.to] == '"' && t.to - t.from <= 3)
+                    if (const QStringView w = QStringView(text).sliced(i, t.to - i); w == "u"_L1 || w == "U"_L1 || w == "L"_L1 || w == "u8"_L1 || w.endsWith('R'_L1)) {
+                        t.kind = Token::String;
+                        if (w.endsWith('R'_L1)) {
+                            t.to = rawEnd(t.to);
+                        } else {
+                            int e = t.to + 1;
+                            while (e < n && text[e] != '"' && text[e] != '\n')
+                                e += text[e] == '\\' && e + 1 < n && text[e + 1] != '\n' ? 2 : 1;
+                            t.to = e < n && text[e] == '"' ? e + 1 : qMin(e, n);
+                        }
+                    }
             }
             i = t.to;
             tokens << t;
@@ -119,6 +151,8 @@ void Scan::nest()
         const int before = i - 1;
         if (w == "("_L1) {
             b.kind = Block::Paren;
+        } else if (language == Cpp) {
+            // nothing more to know
         } else if (w == "["_L1) {
             b.kind = declares && before >= 0 && word(before) == ":"_L1 ? Block::List : Block::Script;
         } else if (declares && before >= 0 && tokens[before].kind == Token::Word && m_in[before] == in) {
@@ -151,7 +185,7 @@ void Scan::nest()
         open << int(blocks.size());
         blocks << b;
     }
-    for (int i = 0; i < tokens.size(); ++i) {
+    for (int i = 0; i < tokens.size() && language == Qml; ++i) {
         if (m_in[i] != 0 || word(i) != "import"_L1 || !tokens[i].newLine)
             continue;
         Import m{{}, {}, tokens[i].to};

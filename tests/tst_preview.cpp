@@ -235,7 +235,7 @@ private slots:
         const QDir root(FACET_SOURCE);
         for (const QString &d : QDir(root.filePath("samples"_L1)).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             for (const auto &name : {"Main.qml"_L1, "Hello.qml"_L1, "Example.qml"_L1, "qml/Preview.qml"_L1})
-                if (const QString p = root.filePath("samples/"_L1 + d + '/' + name); QFile::exists(p))
+                if (const QString p = root.filePath("samples/"_L1 + d + '/' + name); QFile::exists(p) && (name.contains('/'_L1) || QFileInfo(p).dir().entryList({"*.h"_L1}).isEmpty())) // those are in tst_cpp
                     QTest::newRow(qPrintable(d + ' ' + name)) << p;
         QTest::newRow("Counter") << root.filePath("samples/Counter.qml"_L1);
         for (const QString &p : QDir(root.filePath("pages"_L1)).entryList({"*.qml"_L1}))

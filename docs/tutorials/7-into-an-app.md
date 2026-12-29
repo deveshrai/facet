@@ -25,7 +25,7 @@ belongs together. Lay them out like this:
 
 The QML files have a folder of their own. That's the one to open in Facet.
 
-Facet edits `.qml` and JavaScript files only. Make the other two in Quarry or Qt Creator, or with any text editor.
+Facet doesn't make a `CMakeLists.txt` or a `main.cpp` by hand. Make the two in Quarry or Qt Creator, or with any text editor.
 Quarry and Qt Creator can also begin with a finished project: *New Project › Application › Qt Quick Application*.
 
 `CMakeLists.txt`:
@@ -91,7 +91,8 @@ From now on there are two ways to see a change:
 | | Facet | Building |
 |---|---|---|
 | A color, a margin, a new row | shows as you type | takes a build, and begins at the start |
-| C++, icons, permissions, installing | can't | can |
+| C++ | on a Mac, a moment after you type | can |
+| Icons, permissions, installing | can't | can |
 
 So the work goes back and forth: design in Facet, save, build now and then. Quarry and Qt Creator notice when a file was
 changed by another program and load it again, and so does Facet.
@@ -102,9 +103,9 @@ its own storage, and Facet can't look into that.
 ## 3. A part in C++
 
 Say the tasks are to be kept by a class in C++, `TaskStore`, because later they'll come from a database. Then the QML would
-say `TaskStore { … }`, and the preview can't: Facet has no C++ of yours. *TaskStore is not a type*.
+say `TaskStore { … }`. On a Mac, Facet can build that and show it. [Tutorial 8](8-with-cpp.md) is about how. On Android it has only a stand-in, with no tasks in it.
 
-There's a way to have both, and it makes for tidier apps anyway: **the page doesn't know where its data comes from.** Split
+There's a way to see the page with any tasks you like, everywhere, and it makes for tidier apps anyway: **the page doesn't know where its data comes from.** Split
 `Main.qml` in two. `TasksPage.qml` is all that one can see. It's given the tasks and says what is wanted:
 
 <!-- folder -->
@@ -215,7 +216,7 @@ TasksPage {
 
 <img src="../pictures/t7-preview.png" width="300" alt="The page with made-up data">
 
-And `Main.qml` puts the page and the C++ class together. This one Facet can't show, but there's nothing in it to design:
+And `Main.qml` puts the page and the C++ class together. To show this one, open the project's folder in Facet, not only `qml`:
 
 <!-- text: qml/Main.qml -->
 ```js

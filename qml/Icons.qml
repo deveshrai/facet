@@ -11,7 +11,8 @@ QtObject {
     function component(name, group) { return paths[name] ?? all.group(group) }
     function file(name) {
         const kind = name.slice(name.lastIndexOf(".") + 1).toLowerCase()
-        return paths["." + (kind === "mjs" ? "js" : kind)] ?? paths["."]
+        const same = { mjs: "js", hpp: "h", hh: "h", hxx: "h", cc: "cpp", cxx: "cpp" }
+        return paths["." + (same[kind] ?? kind)] ?? paths["."]
     }
     // Each group has a color of its own, that can be read on either background.
     function color(group) {
@@ -30,6 +31,13 @@ QtObject {
     }
     readonly property string sheet: "M6 3H14L19 8V20a1 1 0 0 1 -1 1H6a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1ZM14 3V8H19"
 
+    // What a new class can begin with
+    readonly property var classes: ({
+        "Backend": [b(9, 9, 6, 6, 1.5) + b(2.5, 3, 4.5, 4.5, 1) + b(17, 3, 4.5, 4.5, 1) + b(2.5, 16.5, 4.5, 4.5, 1) + b(17, 16.5, 4.5, 4.5, 1) + "M7 7L9.4 9.4M17 7L14.6 9.4M7 17L9.4 14.6M17 17L14.6 14.6", ""],
+        "Thing": ["M12 3L20 7.5V16.5L12 21L4 16.5V7.5ZM4 7.5L12 12L20 7.5M12 12V21", ""],
+        "Rows": ["M9 6H20M9 12H20M9 18H20", o(5, 6, 1.4) + o(5, 12, 1.4) + o(5, 18, 1.4)],
+        "Painted": ["M12 4a8 8 0 1 0 8 8", o(12, 12, 1.6) + o(19, 6, 1.6)]
+    })
     readonly property var paths: ({
         // Files
         "folder": ["M3 18V6a1 1 0 0 1 1 -1H9L11.5 7.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1Z", ""],
@@ -37,6 +45,8 @@ QtObject {
         ".": [sheet, ""],
         ".qml": [sheet + "M10 12L7.8 14.5L10 17M14 12L16.2 14.5L14 17", ""],
         ".js": [sheet + "M10.5 11.5C8.5 11.5 10 14 8.3 14.5C10 15 8.5 17.5 10.5 17.5M13.5 11.5C15.5 11.5 14 14 15.7 14.5C14 15 15.5 17.5 13.5 17.5", ""],
+        ".h": [sheet + "M9.5 10.5V17.5M9.5 14.5a2.2 2.2 0 0 1 4.6 0V17.5", ""],
+        ".cpp": [sheet + "M11 12.2a2.6 2.6 0 1 0 0 4.1M13.4 12.6V16M11.7 14.3H15.1", ""],
 
         "== Layout": [b(3, 3, 18, 18, 2) + "M3 9H21M9 9V21", ""],
         "ColumnLayout": [b(3, 3, 18, 18, 2), b(6, 6, 12, 3, 1) + b(6, 10.5, 12, 3, 1) + b(6, 15, 12, 3, 1)],
@@ -167,6 +177,10 @@ QtObject {
 
     // Those of the menus, by the names that systems have for them. The Mac's menu bar shows its own for these names.
     readonly property var menu: ({
+        "class-new": ["M12.8 8.3a5 5 0 1 0 0 7.4M18.5 9V15M15.5 12H21.5", ""],
+        "go-other": ["M4 8H19M15.5 4.5L19 8L15.5 11.5M20 16H5M8.5 12.5L5 16L8.5 19.5", ""],
+        "build": ["M13.5 9.5L5 18a1.8 1.8 0 0 0 2.5 2.5L16 12M10.5 5.5L13.5 3H16.5L21.5 8L18.5 11L16.5 9L14.5 11L11.5 8L12.5 7Z", ""],
+        "auto-close": ["M8.5 4H7.5A2 2 0 0 0 5.5 6V9.5A2 2 0 0 1 3.5 12A2 2 0 0 1 5.5 14.5V18A2 2 0 0 0 7.5 20H8.5M15.5 4H16.5A2 2 0 0 1 18.5 6V9.5A2 2 0 0 0 20.5 12A2 2 0 0 0 18.5 14.5V18A2 2 0 0 1 16.5 20H15.5M12 8V16", ""],
         "document-new": [sheet + "M9.2 14.5H14.8M12 11.7V17.3", ""],
         "document-open": paths["."],
         "document-code": paths[".qml"],

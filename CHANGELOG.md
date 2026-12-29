@@ -1,5 +1,27 @@
 # Facet's changes
 
+## 0.5.0
+
+**C++ behind the pages**
+- *File › New C++ Class…* begins a class: one that all pages share, an object, a list, or an item that is painted. Each is a working example.
+- **On a Mac,** Facet builds the C++ in the folder as you write, and the preview runs it. No project, no button. It needs Qt 6.12 and Apple's command line tools. Mistakes show
+  in the status line with their place, warnings and `qDebug()` in *Messages*.
+- **On Android** and where there's no compiler, stand-ins take its place: the class is known with all it has, but its functions do nothing.
+- Suggestions and *Go to Definition* know your classes. **F4** goes from a `.h` to its `.cpp` and back. *Tidy Up*, colors and the other commands work in C++ files, too.
+- *Export as Qt Project* takes the C++ along.
+- Whole projects can be opened as they are. Facet asks before it builds C++ it didn't begin.
+- [Tutorial 8](docs/tutorials/8-with-cpp.md) makes a page with a class behind it.
+
+**What Facet writes by itself**, both in the *Code* menu, or in **☰**
+- *Close Brackets and Quotes:* the other one comes with it. On at first.
+- *Tidy Up Automatically:* when you save, when you paste, and at a bracket that closes. Off at first.
+
+**The preview**
+- `import MyApp` and `qrc:/qt/qml/MyApp/…` work in the folder of a project with a `CMakeLists.txt`.
+- What a page or its C++ writes into a file that's there already gets to the disk. Before, it stayed in the preview's memory.
+- After it had to start again, the preview comes back where you had moved it.
+- *Tidy Up* puts an `else` below its `if` when that is inside another one without brackets.
+
 ## 0.4.0
 
 **Export as a Qt project**

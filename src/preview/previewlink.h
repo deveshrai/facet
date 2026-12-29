@@ -19,7 +19,7 @@ class PreviewLink : public QObject
 public:
     // What a file holds now; false if there is no such file. And what is in a folder.
     using Files = std::function<bool(const QString &path, QByteArray *contents)>;
-    using Folders = std::function<QStringList(const QString &path)>;
+    using Folders = std::function<bool(const QString &path, QStringList *names)>;
 
     PreviewLink(const QString &socket, Files files, Folders folders, QObject *parent = nullptr);
     ~PreviewLink() override;

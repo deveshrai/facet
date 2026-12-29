@@ -26,7 +26,8 @@ Span move(QTextDocument *d, Span s, bool up);
 
 // Sets each line as far in as its brackets say, and takes away spaces at the ends of lines. Lines
 // that go on with a statement keep their distance from its beginning. Returns how many changed.
-int tidy(QTextDocument *d, const QString &text, Span s);
+bool whole(const Scan &scan); // each bracket has its other one
+int tidy(QTextDocument *d, const QString &text, Span s, Scan::Language language = Scan::Qml);
 
 // The next larger part that means something: a word, a value, a statement, an object, ...
 Span larger(const Scan &scan, Span s);

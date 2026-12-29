@@ -34,6 +34,8 @@ public:
     Message at(int row) const { return m_all.value(row); }
 
     void add(const QList<Message> &some);
+    void setBuilt(const QList<Message> &some); // what the compiler says. It comes first, and stays when the page begins anew
+    void begin(); // the page does
     Q_INVOKABLE void clear();
     Q_INVOKABLE void copy() const;
     Q_INVOKABLE QString textAt(int row) const { return at(row).text; }
@@ -47,4 +49,5 @@ private:
 
     QList<Message> m_all;
     Message m_trouble;
+    int m_built = 0; // how many are the compiler's
 };

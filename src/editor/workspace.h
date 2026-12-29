@@ -5,12 +5,14 @@
 #include "edits.h"
 #include "file.h"
 #include "messages.h"
+#include "native.h"
 #include "session.h"
 
 #include <QFileSystemWatcher>
 #include <QDateTime>
 #include <QFont>
 #include <QPoint>
+#include <QTextCursor>
 #include <QQuickTextDocument>
 #include <QUrl>
 #include <QVariant>
@@ -39,6 +41,14 @@ class Workspace : public QObject
     Q_PROPERTY(QFont font READ font NOTIFY fontChanged)
     Q_PROPERTY(QVariantList toolbox READ toolbox CONSTANT) // components to insert: group, name, about
     Q_PROPERTY(QVariantList pages READ pages CONSTANT) // to begin a new file with: name, about, picture
+    // The C++ in the folder. cpp says how it is: see Native::State. cppMissing: why it can't be built
+    Q_PROPERTY(int cpp READ cpp NOTIFY cppChanged)
+    Q_PROPERTY(QString cppMissing READ cppMissing NOTIFY cppChanged)
+    Q_PROPERTY(bool standIns READ standIns NOTIFY cppChanged) // the preview has them in place of the C++
+    Q_PROPERTY(QVariantList classes READ classes CONSTANT) // to begin a new class with: name, about, picture
+    // What the editor does by itself
+    Q_PROPERTY(bool autoClose MEMBER m_autoClose) // the other bracket or quotation mark
+    Q_PROPERTY(bool autoTidy MEMBER m_autoTidy) // on saving, on pasting, and at a bracket that closes
     Q_PROPERTY(qreal textSize READ textSize WRITE setTextSize NOTIFY fontChanged) // more or less than the usual
 public:
     explicit Workspace(QObject *parent = nullptr);
@@ -54,9 +64,22 @@ public:
     QString previewed() const { return m_previewed; }
     bool running() const { return m_session.state() != Session::Stopped; }
     bool hidden() const { return m_session.hidden(); }
-    QString problem() const { return m_problem.isEmpty() ? m_session.problem() : m_problem; }
+    QString problem() const;
     QString problemName() const;
-    int problemLine() const { return m_problem.isEmpty() ? m_session.problemLine() : 0; }
+    int problemLine() const;
+    enum Cpp { NoCpp = Native::Nothing, AskCpp = Native::Asking, CppMissing = Native::Missing, CppBuilding = Native::Building, CppReady = Native::Ready, CppFailed = Native::Failed };
+    Q_ENUM(Cpp)
+    int cpp() const { return m_native.state(); }
+    QString cppMissing() const { return m_native.tools(); }
+    bool standIns() const { return m_standIns; }
+    Native *native() { return &m_native; }
+    Q_INVOKABLE void allowCpp() { m_native.allow(); }
+    Q_INVOKABLE void buildCpp() { m_native.again(); }
+    Q_INVOKABLE static bool isCode(const QString &path) { return isCpp(path); } // C++
+    QVariantList classes() const;
+    Q_INVOKABLE QString newClass(const QString &name, int kind, const QString &into = {}); // .h and .cpp
+    Q_INVOKABLE bool hasOther() const; // the .cpp of a .h, and the other way round
+    Q_INVOKABLE bool openOther();
     Messages *messages() { return &m_messages; }
     static bool mobile();
     QFont font() const;
@@ -85,9 +108,9 @@ public:
     Q_INVOKABLE void discard(); // the changes in all files, as Facet closes
 
     Q_INVOKABLE void preview(File *f, const QRect &geometry); // null: the same one again
-    Q_INVOKABLE void refresh() { m_session.refresh(); }
+    Q_INVOKABLE void refresh();
     Q_INVOKABLE void showPreview() { m_session.bringToFront(); }
-    Q_INVOKABLE void stopPreview() { m_session.stop(); }
+    Q_INVOKABLE void stopPreview() { m_waiting = false; m_session.stop(); }
     Q_INVOKABLE void look(int width, int height, int scheme);
 
     // Moves to what's wrong and returns the place for the cursor, or -1.
@@ -98,6 +121,8 @@ public:
     Q_INVOKABLE int newLine(int from, int to);
     Q_INVOKABLE void indent(int from, int to, bool out);
     Q_INVOKABLE void toggleComment(int from, int to);
+    Q_INVOKABLE void paste();
+    bool eventFilter(QObject *o, QEvent *e) override; // what is typed: typing.cpp
     // What could be meant at the cursor: from (where it would go), sure and list. The text that an
     // on-screen keyboard is still composing isn't in the document yet.
     Q_INVOKABLE QVariantMap offers(int position, const QString &composing, bool asked);
@@ -168,8 +193,16 @@ signals:
     void problemChanged();
     void crashedAndBack();
     void fontChanged();
+    void cppChanged();
+    void typed(); // something, which the editor has done in its own way
 
 private:
+    bool type(QChar c);
+    bool rubOut(); // with Backspace
+    Scan::Language language() const { return m_current && isCpp(m_current->path()) ? Scan::Cpp : Scan::Qml; }
+    void lookAtCpp();
+    Message compilerMistake() const;
+    QString pageToShow() const;
     File *openFile(const QString &path, const Draft *draft = nullptr);
     void keepDrafts();
     File *opened(const QString &path) const;
@@ -198,5 +231,12 @@ private:
     QTimer m_keep;
     bool m_discarded = false;
     Messages m_messages;
+    mutable Native m_native; // it reads the files when it is asked
+    bool m_standIns = false;
+    bool m_waiting = false; // for the C++, to show the preview
+    bool m_waitAgain = false;
+    QRect m_waitGeometry;
+    bool m_autoClose = true, m_autoTidy = false;
+    QList<QTextCursor> m_closers; // brackets that weren't typed: typing them goes past them
     Session m_session;
 };

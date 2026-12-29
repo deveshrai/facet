@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.4.0 LANGUAGES CXX)
+project(Facet VERSION 0.5.0 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -27,6 +27,8 @@ target_link_libraries(preview PUBLIC Qt6::Quick Qt6::Network PRIVATE Qt6::QmlDeb
 
 # The editor, apart from the program so that the tests can use it too.
 file(GLOB starters RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS pages/*.qml pages/pictures/*.png)
+file(GLOB classes RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS cpp/*.h cpp/*.cpp)
+set_source_files_properties(${classes} PROPERTIES HEADER_FILE_ONLY TRUE SKIP_AUTOGEN TRUE) # Facet writes them, it isn't made of them
 set_source_files_properties(qml/Icons.qml qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(editor STATIC)
 qt_add_qml_module(editor
@@ -37,17 +39,20 @@ qt_add_qml_module(editor
     SOURCES
         src/editor/commands.cpp
         src/editor/completer.cpp src/editor/completer.h
+        src/editor/cpp.cpp src/editor/cpp.h
         src/editor/drafts.cpp src/editor/drafts.h
         src/editor/edits.cpp src/editor/edits.h
         src/editor/exporter.cpp src/editor/exporter.h
         src/editor/file.cpp src/editor/file.h
         src/editor/highlighter.cpp src/editor/highlighter.h
         src/editor/messages.cpp src/editor/messages.h
+        src/editor/native.cpp src/editor/native.h
         src/editor/scan.cpp src/editor/scan.h
         src/editor/toolbox.cpp src/editor/toolbox.h
         src/editor/types.h
+        src/editor/typing.cpp
         src/editor/workspace.cpp src/editor/workspace.h
-    RESOURCES samples/Counter.qml toolbox.txt src/editor/help.txt src/editor/types.json ${starters}
+    RESOURCES samples/Counter.qml toolbox.txt src/editor/headers.txt src/editor/help.txt src/editor/types.json ${starters} ${classes}
 )
 target_include_directories(editor PUBLIC src/editor)
 target_link_libraries(editor PUBLIC preview Qt6::QuickControls2)
@@ -116,6 +121,12 @@ if(NOT ANDROID)
     target_compile_definitions(tst_editor PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>")
     add_dependencies(tst_editor facet)
     add_test(NAME editor COMMAND tst_editor)
+
+    qt_add_executable(tst_cpp tests/tst_cpp.cpp)
+    target_link_libraries(tst_cpp PRIVATE editor editorplugin Qt6::Test)
+    target_compile_definitions(tst_cpp PRIVATE FACET_PROGRAM="$<TARGET_FILE:facet>" FACET_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_dependencies(tst_cpp facet)
+    add_test(NAME cpp COMMAND tst_cpp)
 
     qt_add_executable(tst_code tests/tst_code.cpp)
     target_compile_definitions(tst_code PRIVATE FACET_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")

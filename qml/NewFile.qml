@@ -14,8 +14,11 @@ Popup {
     signal created()
 
     property string into // a folder in the folder
+    property bool code: false // classes in C++, not pages
+    readonly property var kinds: code ? work.classes : work.pages
 
-    function show(folder) {
+    function show(folder, cpp) {
+        code = !!cpp
         into = folder ?? ""
         chosen = 0
         named = false
@@ -30,11 +33,11 @@ Popup {
     }
     function suggestName() {
         if (!named)
-            name.text = work.freeName(chosen === 0 ? "Page" : work.pages[chosen].file, into)
+            name.text = work.freeName(!code && chosen === 0 ? "Page" : kinds[chosen].file, into)
     }
     function create() {
         Qt.inputMethod.commit()
-        wrong.text = work.newFile(name.text.replace(/\.qml$/, ""), chosen, into)
+        wrong.text = code ? work.newClass(name.text.replace(/\.(h|cpp)$/, ""), chosen, into) : work.newFile(name.text.replace(/\.qml$/, ""), chosen, into)
         if (wrong.text)
             return
         close()
@@ -44,7 +47,7 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(parent.width - 24, 760)
-    height: Math.min(parent.height - 24, 720)
+    height: Math.min(parent.height - 24, code ? 190 * Math.ceil(kinds.length / Math.max(2, Math.floor((width - 32) / 170))) + 170 : 720)
     modal: true
     padding: 16
     background: Rectangle { color: Theme.window; border.color: Theme.line; radius: 14 }
@@ -63,7 +66,7 @@ Popup {
                 onTextEdited: { popup.named = true; wrong.text = "" }
                 onAccepted: popup.create()
             }
-            Label { text: ".qml"; color: Theme.faint }
+            Label { text: popup.code ? ".h, .cpp" : ".qml"; color: Theme.faint }
             Tool { text: qsTr("Cancel"); onClicked: popup.close() }
             Tool { strong: true; text: qsTr("Create"); enabled: name.text !== ""; onClicked: popup.create() }
         }
@@ -74,14 +77,29 @@ Popup {
             text: wrong.text || qsTr("Goes into %1").arg(popup.work.folder.split("/").pop() + (popup.into ? "/" + popup.into : ""))
             QtObject { id: wrong; property string text }
         }
+        RowLayout {
+            spacing: 2
+            Repeater {
+                model: [qsTr("Pages"), qsTr("C++")]
+                Tool {
+                    required property string modelData
+                    required property int index
+                    implicitWidth: 90
+                    text: modelData
+                    checked: popup.code === (index === 1)
+                    onClicked: { popup.code = index === 1; popup.chosen = 0; wrong.text = ""; popup.suggestName() }
+                }
+            }
+            Label { Layout.fillWidth: true; visible: popup.code && popup.work.mobile; leftPadding: 10; text: qsTr("Stand-ins take its place in the preview. Quarry builds it, after the export."); color: Theme.faint; wrapMode: Text.Wrap; font.pixelSize: 12 }
+        }
         GridView {
             id: grid
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             cellWidth: width / Math.max(2, Math.floor(width / 170))
-            cellHeight: cellWidth * 1.45
-            model: popup.work.pages
+            cellHeight: popup.code ? 190 : cellWidth * 1.45
+            model: popup.kinds
             ScrollBar.vertical: ScrollBar {}
             delegate: Item {
                 id: card
@@ -104,9 +122,11 @@ Popup {
                         anchors { top: parent.top; topMargin: 10; bottom: title.top; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
                         width: parent.width - 20
                         fillMode: Image.PreserveAspectFit
-                        source: card.modelData.picture
+                        source: card.modelData.picture ?? ""
+                        visible: !popup.code
                         mipmap: true
                     }
+                    Pic { visible: popup.code; anchors.centerIn: picture; size: 64; paths: Icons.classes[card.modelData.file] ?? ["", ""]; color: Icons.color("Shapes and pictures") }
                     Label { id: title; anchors { left: parent.left; right: parent.right; margins: 10; bottom: about.top } text: card.modelData.name; color: Theme.text; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Label { id: about; anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 } text: card.modelData.about; color: Theme.faint; font.pixelSize: 11; wrapMode: Text.Wrap; maximumLineCount: 2; height: 28 }
                 }

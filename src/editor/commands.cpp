@@ -31,10 +31,10 @@ int Workspace::tidy(int from, int to)
     if (!m_current)
         return 0;
     const QString t = m_current->plain();
-    return Edits::tidy(m_current->text(), t, from == to ? Edits::Span{0, int(t.size())} : Edits::Span{from, to});
+    return Edits::tidy(m_current->text(), t, from == to ? Edits::Span{0, int(t.size())} : Edits::Span{from, to}, language());
 }
 
-QPoint Workspace::larger(int from, int to) const { return m_current ? point(Edits::larger(Scan(m_current->plain()), {from, to})) : QPoint(from, to); }
+QPoint Workspace::larger(int from, int to) const { return m_current ? point(Edits::larger(Scan(m_current->plain(), language()), {from, to})) : QPoint(from, to); }
 
 int Workspace::lineStart(int line) const
 {
@@ -51,13 +51,13 @@ QVariantMap Workspace::at(int position) const
 {
     if (!m_current)
         return {};
-    const Scan scan(m_current->plain());
+    const Scan scan(m_current->plain(), language());
     const Edits::Span w = Edits::wordAt(scan, position);
     const QString word = scan.text.sliced(w.from, w.to - w.from);
     Edits::Span c;
     const QColor color = Edits::colorAt(scan, position, &c);
     const int object = m_current->path().endsWith(".qml") ? Edits::wrappable(scan, position) : -1;
-    const QString type = Edits::typeAt(scan, position);
+    const QString type = m_current->isCode() ? QString() : Edits::typeAt(scan, position);
     return {{"from", w.from}, {"to", w.to}, {"word", word}, {"uses", int(word.isEmpty() ? 0 : Edits::uses(scan, word).size())},
             {"color", color.isValid() ? QVariant(color) : QVariant()}, {"colorFrom", c.from}, {"colorTo", c.to},
             {"object", object < 0 ? QString() : scan.blocks[object].name}, {"known", !whereFrom(position).first.isEmpty()},
@@ -69,12 +69,12 @@ std::pair<QString, int> Workspace::whereFrom(int position) const
 {
     if (!m_current)
         return {};
-    const Scan scan(m_current->plain());
+    const Scan scan(m_current->plain(), language());
     const Edits::Definition d = Edits::definition(scan, position);
     if (d.position >= 0)
         return {m_current->path(), d.position};
     const QDir dir = QFileInfo(m_current->path()).dir();
-    const auto code = [](const QString &p) { return p.endsWith(".qml") || p.endsWith(".js") || p.endsWith(".mjs"); };
+    const auto code = [](const QString &p) { return p.endsWith(".qml") || p.endsWith(".js") || p.endsWith(".mjs") || isCpp(p); };
     if (!d.file.isEmpty()) {
         const QString p = QDir::cleanPath(dir.filePath(d.file));
         return code(p) && QFileInfo(p).isFile() ? std::pair(p, 0) : std::pair(QString(), 0);
@@ -101,7 +101,33 @@ std::pair<QString, int> Workspace::whereFrom(int position) const
         const int at = Edits::member(there, there.root(), d.member);
         return at < 0 ? std::pair(QString(), 0) : std::pair(p, at);
     }
-    return {};
+    // A class in C++
+    const CppTypes all = m_native.types();
+    const CppClass *c = all.find(d.type);
+    if (!c && m_current->isCode())
+        c = all.byName(d.type);
+    if (!c)
+        return {};
+    if (d.member.isEmpty())
+        return {c->file, c->at};
+    const auto in = [&](const QString &name) {
+        for (const CppClass::Property &p : c->properties)
+            if (p.name == name)
+                return p.at;
+        for (const auto *some : {&c->methods, &c->signals_})
+            for (const CppClass::Member &m : *some)
+                if (m.name == name)
+                    return m.at;
+        return -1;
+    };
+    int at = in(d.member);
+    if (at < 0 && d.member.startsWith("on") && d.member.size() > 2) { // onFinished
+        const QString n = d.member[2].toLower() + d.member.sliced(3);
+        at = in(n);
+        if (at < 0 && n.endsWith("Changed"))
+            at = in(n.chopped(7));
+    }
+    return at < 0 ? std::pair(QString(), 0) : std::pair(c->file, at);
 }
 
 int Workspace::goToDefinition(int position)
@@ -117,7 +143,7 @@ QString Workspace::renameWord(int position, const QString &to)
     static const QRegularExpression good("^[A-Za-z_][A-Za-z0-9_]*$");
     if (!good.match(to).hasMatch())
         return tr("A name has only letters, digits and _, and doesn't begin with a digit");
-    const Scan scan(m_current->plain());
+    const Scan scan(m_current->plain(), language());
     const Edits::Span w = Edits::wordAt(scan, position);
     const QString word = scan.text.sliced(w.from, w.to - w.from);
     if (word.isEmpty() || word == to)
@@ -134,7 +160,7 @@ QPoint Workspace::wrap(int position, const QString &type)
 {
     if (!m_current)
         return {};
-    const Scan scan(m_current->plain());
+    const Scan scan(m_current->plain(), language());
     const int b = Edits::wrappable(scan, position);
     if (b < 0)
         return {position, position};
@@ -169,6 +195,83 @@ QString Workspace::helpFor(const QString &type) const
     }();
     const QString p = pages.value(type);
     return p.isEmpty() || p.startsWith("http") ? p : "https://github.com/deveshrai/facet/blob/main/docs/reference/" + p;
+}
+
+// ---- C++
+
+// The files in cpp/. NAME is the class, and name the same with a small letter.
+static const struct { const char *file, *name, *about; } kinds[] = {
+    {"Backend", QT_TRANSLATE_NOOP("Workspace", "One for the app"), QT_TRANSLATE_NOOP("Workspace", "All pages share it: Backend.start()")},
+    {"Thing", QT_TRANSLATE_NOOP("Workspace", "Object"), QT_TRANSLATE_NOOP("Workspace", "A page makes its own: Thing { }")},
+    {"Rows", QT_TRANSLATE_NOOP("Workspace", "List"), QT_TRANSLATE_NOOP("Workspace", "Rows for a ListView, to add and remove")},
+    {"Painted", QT_TRANSLATE_NOOP("Workspace", "Drawn item"), QT_TRANSLATE_NOOP("Workspace", "Something to see, painted in C++")},
+};
+
+QVariantList Workspace::classes() const
+{
+    QVariantList r;
+    for (const auto &k : kinds)
+        r << QVariantMap{{"name", tr(k.name)}, {"about", tr(k.about)}, {"file", k.file}, {"code", true}};
+    return r;
+}
+
+QString Workspace::newClass(const QString &name, int kind, const QString &into)
+{
+    static const QRegularExpression good("^[A-Z][A-Za-z0-9_]*$");
+    if (!good.match(name).hasMatch())
+        return tr("A name begins with a capital letter and has only letters, digits and _");
+    if (name.startsWith('Q') && name.size() > 1 && name[1].isUpper())
+        return tr("The names of Qt's own classes begin with a Q");
+    if (QtTypes::get().modules.value("QtQuick").types.contains(name) || QtTypes::get().modules.value("QtQuick.Controls").types.contains(name))
+        return tr("Qt has a %1 already").arg(name);
+    if (m_native.types().find(name) || m_native.types().byName(name) || !m_names.filter(QRegularExpression("(^|/)" + name + "\\.(qml|h|cpp)$", QRegularExpression::CaseInsensitiveOption)).isEmpty())
+        return tr("There is a %1 already").arg(name);
+    const QString folder = into.isEmpty() ? m_folder : m_folder + '/' + into;
+    if (!QDir().mkpath(folder))
+        return tr("Can't make the folder %1").arg(into);
+    const char *from = kinds[qBound(0, kind, int(std::size(kinds)) - 1)].file;
+    // Whoever begins with C++ here wants it built. A folder that has some from elsewhere is asked about
+    const bool first = std::none_of(m_names.cbegin(), m_names.cend(), [](const QString &n) { return isCpp(n); });
+    for (const QString suffix : {".cpp", ".h"}) {
+        QFile f(QStringLiteral(":/qt/qml/Facet/cpp/") + from + suffix), to(folder + '/' + name + suffix);
+        if (!f.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            return tr("Can't make %1: %2").arg(name + suffix, to.errorString());
+        const QByteArray t = QString::fromUtf8(f.readAll()).replace("NAME", name).toUtf8();
+        const bool written = to.write(t) == t.size() && to.flush();
+        to.close();
+        if (!written)
+            return tr("Can't write %1: %2").arg(name + suffix, to.errorString());
+    }
+    if (first)
+        m_native.allow();
+    list();
+    openFile(folder + '/' + name + ".h");
+    return {};
+}
+
+static QString partner(const QString &path, const QStringList &names, const QString &folder)
+{
+    if (!isCpp(path))
+        return {};
+    const QFileInfo i(path);
+    QString far;
+    for (const QString &n : names) {
+        const QString p = folder + '/' + n;
+        if (!isCpp(n) || isHeader(n) == isHeader(path) || QFileInfo(n).completeBaseName() != i.completeBaseName())
+            continue;
+        if (QFileInfo(p).path() == i.path())
+            return p;
+        far = p;
+    }
+    return far;
+}
+
+bool Workspace::hasOther() const { return m_current && !partner(m_current->path(), m_names, m_folder).isEmpty(); }
+
+bool Workspace::openOther()
+{
+    const QString p = m_current ? partner(m_current->path(), m_names, m_folder) : QString();
+    return !p.isEmpty() && openFile(p);
 }
 
 // ---- find and replace
@@ -277,8 +380,10 @@ void Workspace::moved(File *f, const QString &to)
     m_drafts.remove(was);
     f->setPath(to);
     m_watcher.addPath(to);
-    m_session.forget(was);
-    m_session.setText(to, f->plain());
+    if (!f->isCode()) {
+        m_session.forget(was);
+        m_session.setText(to, f->plain());
+    }
     if (f->modified()) {
         m_edited << f;
         m_keep.start();
@@ -290,7 +395,7 @@ void Workspace::moved(File *f, const QString &to)
 static QString suffixOf(const QString &name)
 {
     const QString s = QFileInfo(name).suffix().toLower();
-    return s == "js" || s == "mjs" || s == "qml" ? s : QString();
+    return s == "js" || s == "mjs" || s == "qml" || isCpp(name) ? s : QString();
 }
 
 QString Workspace::badName(const QString &name) const
@@ -516,7 +621,7 @@ QVariantMap Workspace::exportPlan(const QString &page, bool everything) const
 {
     const Exporter e = exporter(m_folder, m_names, m_files);
     const Exporter::Plan p = e.plan(page, everything);
-    return {{"code", p.code}, {"others", p.others}, {"bytes", p.bytes}, {"window", p.window}, {"notes", p.notes}, {"wrong", p.wrong},
+    return {{"code", p.code}, {"native", p.native}, {"others", p.others}, {"bytes", p.bytes}, {"window", p.window}, {"notes", p.notes}, {"wrong", p.wrong},
             {"size", QLocale().formattedDataSize(p.bytes)}};
 }
 
@@ -572,8 +677,14 @@ QString Workspace::exportId(const QString &name, const QString &before) const
 QVariantMap Workspace::exportProject(const QString &page, bool everything, const QString &name, const QString &id, const QString &where) const
 {
     const Exporter e = exporter(m_folder, m_names, m_files);
-    const QString wrong = e.write(e.plan(page, everything), page, where, name, id);
-    return {{"wrong", wrong}, {"path", wrong.isEmpty() ? QDir(where).filePath(Exporter::module(name)) : QString()}};
+    const Exporter::Plan plan = e.plan(page, everything);
+    const QString wrong = e.write(plan, page, where, name, id);
+    if (!wrong.isEmpty())
+        return {{"wrong", wrong}, {"path", QString()}, {"open", QString()}};
+    const QString path = QDir(where).filePath(Exporter::module(name));
+    if (!plan.native.isEmpty() && m_native.allowed())
+        Native::trust(QFileInfo(path).canonicalFilePath()); // it's the same code
+    return {{"wrong", wrong}, {"path", path}, {"open", plan.native.isEmpty() ? path + "/qml" : path}}; // to go on designing
 }
 
 QString Workspace::pathOf(const QUrl &picked) const { return picked.scheme() == "content" ? sharedPath(picked) : picked.toLocalFile(); }

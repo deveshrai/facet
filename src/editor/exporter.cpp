@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "exporter.h"
+#include "native.h"
 #include "scan.h"
 
 #include <QCoreApplication>
@@ -78,12 +79,26 @@ static bool isType(const QString &name)
     return good.match(name.section('/'_L1, -1).chopped(4)).hasMatch();
 }
 
-Exporter::Exporter(const QString &folder, const QStringList &names, Open open) : m_dir(folder), m_names(names), m_open(std::move(open)) {}
+Exporter::Exporter(const QString &folder, const QStringList &names, Open open) : m_dir(folder), m_open(std::move(open))
+{
+    for (const QString &n : names)
+        (isCpp(n) ? m_native : m_names) << n;
+}
+
+// The folder they're all in is replaced by src. How they lie to each other stays, for their includes.
+QString Exporter::inProject(const QStringList &native, const QString &name)
+{
+    QString common = folderOf(native.value(0));
+    for (const QString &n : native)
+        while (!n.startsWith(common))
+            common = folderOf(common.chopped(1));
+    return "src/"_L1 + name.sliced(common.size());
+}
 
 QByteArray Exporter::bytes(const QString &name) const
 {
     const QString path = m_dir.filePath(name);
-    if (isCode(name))
+    if (isCode(name) || isCpp(name))
         if (const QByteArray t = m_open(path); !t.isNull())
             return t;
     QFile f(path);
@@ -205,10 +220,32 @@ Exporter::Plan Exporter::plan(const QString &page, bool everything) const
             if (!p.others.contains(a))
                 p.others << a;
     }
+    // C++, if a page names one of its types
+    QSet<QString> types, words;
+    for (const QString &n : m_native) {
+        const CppFile f = CppFile::read(text(n));
+        if (f.program) {
+            if (n.section('/'_L1, -1).startsWith("main."_L1))
+                p.notes << tr("%1 stays behind: the project gets a main.cpp of its own").arg(n);
+            continue;
+        }
+        p.native << n;
+        for (const CppClass &c : f.classes)
+            if (!c.qml.isEmpty())
+                types << c.qml;
+    }
+    for (const QString &n : std::as_const(p.code)) {
+        const Scan scan(text(n));
+        for (int t = 0; t < scan.tokens.size() && !types.isEmpty(); ++t)
+            if (scan.tokens[t].kind == Scan::Token::Word)
+                words << scan.word(t).toString();
+    }
+    if (!everything && !words.intersects(types))
+        p.native.clear();
     std::sort(p.code.begin(), p.code.end());
     std::sort(p.others.begin(), p.others.end());
     // CMake takes a semicolon for the end of a name.
-    for (QStringList *all : {&p.code, &p.others})
+    for (QStringList *all : {&p.code, &p.others, &p.native})
         for (const QString &n : QStringList(*all))
             if (n.contains(';'_L1)) {
                 all->removeAll(n);
@@ -234,7 +271,7 @@ Exporter::Plan Exporter::plan(const QString &page, bool everything) const
                 p.notes << note;
         }
     }
-    for (const QString &n : std::as_const(p.others))
+    for (const QString &n : p.others + p.native)
         p.bytes += QFileInfo(m_dir, n).size();
     if (p.bytes > 100 * 1024 * 1024)
         p.notes << tr("Everything goes into the program, so it gets very large");
@@ -387,15 +424,36 @@ QString Exporter::write(const Plan &p, const QString &page, const QString &where
     }
     for (const QString &n : p.code + p.others)
         put("qml/"_L1 + n, bytes(n));
+    QStringList native, includes, headers; // headers: their folders
+    for (const QString &n : p.native) {
+        const QString in = inProject(p.native, n);
+        put(in, bytes(n));
+        native << in;
+        includes += CppFile::read(text(n)).far;
+        if (isHeader(n) && !headers.contains(folderOf(in).chopped(1)))
+            headers << folderOf(in).chopped(1);
+    }
+    for (const QString &m : Native::modules(includes))
+        components << m;
 
     // Qt describes the module's folders by itself, but gets it wrong then. So each folder says what its singletons
     // are, and Qt finds the others by their files, as it does without a module.
     const bool own = twice || !hidden.isEmpty();
+    if (own && !native.isEmpty()) { // the folders import the module for the C++ in it, and nothing else must come with that
+        hidden += singletons;
+        singletons.clear();
+        for (const QString &n : std::as_const(code))
+            if (n != start && n.endsWith(".qml"_L1, Qt::CaseInsensitive) && !apart.contains(n))
+                apart << n;
+    }
     QStringList others = p.others;
     if (own) {
         QMap<QString, QString> folders;
         for (const QString &n : singletons + hidden)
             folders[folderOf(n)] += "singleton %1 1.0 %1.qml\n"_L1.arg(baseOf(n));
+        for (const QString &n : std::as_const(code))
+            if (!native.isEmpty() && !folders[folderOf(n)].contains("import "_L1))
+                folders[folderOf(n)].prepend("import %1\n"_L1.arg(uri)); // for the C++
         for (auto i = folders.cbegin(); i != folders.cend(); ++i) {
             put("qml/"_L1 + i.key() + "qmldir"_L1, i.value().toUtf8());
             others << i.key() + "qmldir"_L1;
@@ -412,18 +470,29 @@ QString Exporter::write(const Plan &p, const QString &page, const QString &where
         return r;
     };
     QString cmake = "cmake_minimum_required(VERSION 3.21)\nproject(%1 VERSION 1.0 LANGUAGES CXX)\n\n"
-                    "find_package(Qt6 6.8 REQUIRED COMPONENTS %2)\nqt_standard_project_setup(REQUIRES 6.8)\n\n"
-                    "qt_add_executable(%3 main.cpp)\n\n"_L1.arg(uri, sorted.join(' '_L1), target);
+                    "find_package(Qt6 6.8 REQUIRED COMPONENTS %2)\nqt_standard_project_setup(REQUIRES 6.8)\n%4\n"
+                    "qt_add_executable(%3 main.cpp)\n\n"_L1.arg(uri, sorted.join(' '_L1), target, native.isEmpty() ? QString() : u"set(CMAKE_CXX_STANDARD 20)\n"_s);
     if (!singletons.isEmpty())
         cmake += "# Files that begin with \"pragma Singleton\"\nset_source_files_properties(\n"_L1 + list(singletons, "    "_L1)
             + "    PROPERTIES QT_QML_SINGLETON_TYPE TRUE\n)\n"_L1;
     if (!apart.isEmpty())
-        cmake += "# Known by their files only: another file has the same name, or the name can't be a type's\nset_source_files_properties(\n"_L1
+        cmake += "# Known by their files only: another one has the same name, or a name can't be a type's\nset_source_files_properties(\n"_L1
             + list(apart, "    "_L1) + "    PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE\n)\n"_L1;
     cmake += "# Each new QML file has to be added here\nqt_add_qml_module(%1\n    URI %2\n%3    QML_FILES\n"_L1.arg(target, uri, own ? u"    NO_GENERATE_EXTRA_QMLDIRS # the files called qmldir are in its place\n"_s : QString()) + list(code, "        "_L1);
     if (!others.isEmpty())
         cmake += "    RESOURCES\n"_L1 + list(others, "        "_L1);
+    if (!native.isEmpty()) {
+        cmake += "    SOURCES\n"_L1;
+        for (const QString &n : std::as_const(native))
+            cmake += "        "_L1 + forCMake(n) + '\n'_L1;
+    }
     cmake += ")\n\n"_L1;
+    if (!headers.isEmpty()) {
+        cmake += "target_include_directories(%1 PRIVATE"_L1.arg(target);
+        for (const QString &h : std::as_const(headers))
+            cmake += ' '_L1 + forCMake(h);
+        cmake += ")\n"_L1;
+    }
     const auto inQuotes = [](const QString &t) { return quoted(t).replace('$'_L1, "\\$"_L1); };
     cmake += "set_target_properties(%1 PROPERTIES\n    MACOSX_BUNDLE TRUE\n    MACOSX_BUNDLE_BUNDLE_NAME \"%2\"\n    MACOSX_BUNDLE_GUI_IDENTIFIER %3\n"
              "    WIN32_EXECUTABLE TRUE\n    QT_ANDROID_PACKAGE_NAME %3\n    QT_ANDROID_APP_NAME \"%5\"\n)\n"
@@ -445,7 +514,8 @@ QString Exporter::write(const Plan &p, const QString &page, const QString &where
     put(u".gitignore"_s, "build*/\nCMakeLists.txt.user*\n.qtcreator/\n.DS_Store\n"_ba);
     put(u"README.md"_s, tr("# %1\n\nA Qt project, exported from [Facet](https://github.com/deveshrai/facet).\n\n"
         "- **To build it,** open `CMakeLists.txt` in Qt Creator, or in [Quarry](https://github.com/deveshrai/quarry) on Android, choose *Configure Project*, and press the green arrow.\n"
-        "- **To go on designing,** open the folder `qml` in Facet. Both programs notice when the other one saves.\n"
-        "- **A new QML file** has to be added to `QML_FILES` in `CMakeLists.txt`, other new files to `RESOURCES`.\n").arg(title).toUtf8());
+        "- **To go on designing,** open %2 in Facet. Both programs notice when the other one saves.\n"
+        "- **A new QML file** has to be added to `QML_FILES` in `CMakeLists.txt`, a C++ file to `SOURCES`, other new files to `RESOURCES`.\n")
+        .arg(title, native.isEmpty() ? tr("the folder `qml`") : tr("this folder")).toUtf8());
     return wrong;
 }

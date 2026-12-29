@@ -92,9 +92,40 @@ static bool isOne(QStringView w, std::initializer_list<QLatin1StringView> of)
     return std::any_of(of.begin(), of.end(), [w](QLatin1StringView o) { return w == o; });
 }
 
-int tidy(QTextDocument *d, const QString &text, Span s)
+bool whole(const Scan &scan)
 {
-    const Scan scan(text);
+    int open = 0;
+    for (int i = 0; i < scan.tokens.size(); ++i)
+        if (scan.tokens[i].kind == Scan::Token::Sign)
+            open += isOne(scan.word(i), {"("_L1, "["_L1, "{"_L1}) - isOne(scan.word(i), {")"_L1, "]"_L1, "}"_L1});
+    return open == 0 && std::none_of(scan.blocks.cbegin() + 1, scan.blocks.cend(), [](const Scan::Block &b) { return b.end < 0; });
+}
+
+// public:, signals:, private slots:
+static bool isAccess(const Scan &scan, int token)
+{
+    const auto is = [&](int i, QLatin1StringView w) { return i < scan.tokens.size() && scan.word(i) == w; };
+    if (is(token, "signals"_L1) || is(token, "Q_SIGNALS"_L1))
+        return is(token + 1, ":"_L1);
+    return isOne(scan.word(token), {"public"_L1, "protected"_L1, "private"_L1})
+        && (is(token + 1, ":"_L1) || ((is(token + 1, "slots"_L1) || is(token + 1, "Q_SLOTS"_L1)) && is(token + 2, ":"_L1)));
+}
+
+// Whether the bracket is the one of a namespace, or of extern "C"
+static bool isNamespace(const Scan &scan, int token)
+{
+    int i = token - 1;
+    if (i > 0 && scan.tokens[i].kind == Scan::Token::String && scan.word(i - 1) == "extern"_L1)
+        return true;
+    while (i >= 0 && scan.word(i) != "namespace"_L1 && (scan.tokens[i].kind == Scan::Token::Word || scan.word(i) == ":"_L1))
+        --i;
+    return i >= 0 && scan.word(i) == "namespace"_L1;
+}
+
+int tidy(QTextDocument *d, const QString &text, Span s, Scan::Language language)
+{
+    const Scan scan(text, language);
+    const bool cpp = language == Scan::Cpp;
     const auto [firstBlock, lastBlock] = lines(d, s);
     const int first = firstBlock.blockNumber(), last = lastBlock.blockNumber(), count = d->blockCount();
     QList<int> starts(count), was(count, 0), now(count, 0);
@@ -125,9 +156,30 @@ int tidy(QTextDocument *d, const QString &text, Span s)
         }
     }
 
+    // Where the statement with this block begins, if its bracket isn't on that line: the for of a long
+    // one. And how much further in the [ of a lambda is: its text may be lined up with that.
+    const auto beginsAt = [&](int b) {
+        int k = scan.blocks[b].token - 1;
+        while (k > 0 && isOne(scan.word(k), {"const"_L1, "override"_L1, "noexcept"_L1, "mutable"_L1, "final"_L1}))
+            --k;
+        const int o = lineOf(scan.tokens[scan.blocks[b].token].from);
+        if (k < 0 || scan.tokens[scan.blocks[b].token].newLine || !closes.contains(k) || scan.word(k) != ")"_L1)
+            return std::pair(o, 0);
+        k = scan.blocks[closes[k]].token;
+        const int line = lineOf(scan.tokens[k].from);
+        if (k > 0 && scan.word(k - 1) == "]"_L1 && closes.contains(k - 1)) {
+            const int from = scan.tokens[scan.blocks[closes[k - 1]].token].from;
+            return std::pair(line, from - starts[line] - was[line]);
+        }
+        return std::pair(line, 0);
+    };
+
     struct State { int statement = -1, label = -1; }; // the lines where the last ones began
     QHash<int, State> states;
     QList<bool> fixed(count, false); // inside a text that goes over several lines
+    for (const auto &[from, to] : scan.directives) // #define and the like stay where they are
+        for (int l = lineOf(from); l < count && starts[l] < to; ++l)
+            fixed[l] = true;
     int token = 0, block = 0;
     const int tokens = int(scan.tokens.size());
     int changed = 0;
@@ -150,12 +202,31 @@ int tidy(QTextDocument *d, const QString &text, Span s)
                 if (b == 0)
                     return 0;
                 const int o = lineOf(scan.tokens[scan.blocks[b].token].from);
+                if (cpp && scan.word(scan.blocks[b].token) == "{"_L1) {
+                    const auto [line, further] = beginsAt(b);
+                    if (further > 0 && was[l] == was[line] + further + 4)
+                        return now[line] + further + 4;
+                    if (line != o)
+                        return now[line] + 4;
+                }
+                if (cpp && was[l] <= was[o] && isNamespace(scan, scan.blocks[b].token))
+                    return now[o]; // as most write it. Otherwise it's further in
                 return now[o] + 4;
             };
             const int begin = has ? token : -1;
+            const auto statementIs = [&](int i, QLatin1StringView w) { return scan.word(i) == w; };
+            // The if, for or while whose brackets end right before it
+            const auto ownerOf = [&](int i) {
+                const int k = i > 0 && closes.contains(i - 1) ? scan.blocks[closes[i - 1]].token - 1 : -1;
+                return k >= 0 && isOne(scan.word(k), {"if"_L1, "for"_L1, "while"_L1, "constexpr"_L1});
+            };
             State &state = states[block];
             if (begin >= 0 && closes.contains(begin)) {
                 want = now[lineOf(scan.tokens[scan.blocks[closes[begin]].token].from)];
+                if (cpp && scan.word(begin) == "}"_L1) {
+                    const auto [line, further] = beginsAt(closes[begin]);
+                    want = now[line] + (further > 0 && was[l] == was[line] + further ? further : 0);
+                }
             } else if (begin < 0) { // only a comment
                 const bool inComment = scan.quiet(starts[l]) && before >= 0;
                 const bool beside = before >= 0 && was[l] > was[before] + 4 && block == scan.blockAt(starts[before]);
@@ -171,12 +242,34 @@ int tidy(QTextDocument *d, const QString &text, Span s)
                 const bool open = begin > 0 && opens.value(begin - 1, -1) == block; // the first in the block
                 const Scan::Block &in = scan.blocks[block];
                 bool goesOn = false;
+                const int statementBefore = state.statement;
                 if (!open && begin > 0) {
                     const bool twice = (p == "+"_L1 || p == "-"_L1) && begin > 1 && scan.word(begin - 2) == p && scan.tokens[begin - 2].to == scan.tokens[begin - 1].from;
                     const bool label = p == ":"_L1 && state.label >= 0 && state.label == lineOf(scan.tokens[begin - 1].from);
                     goesOn = (p.size() == 1 && u":.+-*/%?&|=<>!"_s.contains(p[0]) && scan.tokens[begin - 1].kind == Scan::Token::Sign && !twice && !label)
                         || (w.size() == 1 && u".*/%?:&|=<>,+"_s.contains(w[0]) && scan.tokens[begin].kind == Scan::Token::Sign)
-                        || isOne(w, {"instanceof"_L1, "in"_L1});
+                        || (!cpp && isOne(w, {"instanceof"_L1, "in"_L1}));
+                    if (cpp) {
+                        const bool ended = p == ";"_L1 || p == "}"_L1 || p == ")"_L1;
+                        int k = begin - 1; // the word an access label begins with
+                        while (k > 0 && !scan.tokens[k].newLine)
+                            --k;
+                        // What sets members in a constructor, and texts one below the other
+                        if (p == ","_L1 && statementBefore >= 0 && was[l] > was[statementBefore])
+                            goesOn = true;
+                        else if (scan.tokens[begin].kind == Scan::Token::String && scan.tokens[begin - 1].kind == Scan::Token::String)
+                            goesOn = true;
+                        else if (p == ":"_L1 && isAccess(scan, k))
+                            goesOn = false;
+                        else if (p == ">"_L1 && (statementIs(k, "template"_L1) || (statementBefore >= 0 && QStringView(d->findBlockByNumber(statementBefore).text()).trimmed().startsWith("template"_L1))))
+                            goesOn = false; // what it's a template of
+                        else if (w == "{"_L1 && !isOne(p, {"="_L1, "("_L1, ","_L1}))
+                            goesOn = false; // of a class that is made from another's template
+                        else if (ended && w.size() == 1 && u"*&+"_s.contains(w[0]) && !(p == ")"_L1 && begin + 1 < tokens && isOne(scan.word(begin + 1), {"&"_L1})))
+                            goesOn = p == ")"_L1 && !ownerOf(begin);
+                        else if (w == "-"_L1 && begin + 1 < tokens && scan.word(begin + 1) == ">"_L1)
+                            goesOn = true;
+                    }
                 }
                 const int statement = state.statement;
                 // Something follows the bracket on its line, and the others may be lined up with it
@@ -197,18 +290,29 @@ int tidy(QTextDocument *d, const QString &text, Span s)
                         owner = begin - 1;
                     } else if (p == ")"_L1 && closes.contains(begin - 1)) {
                         const int k = scan.blocks[closes[begin - 1]].token - 1;
-                        if (k >= 0 && isOne(scan.word(k), {"if"_L1, "for"_L1, "while"_L1, "with"_L1}) && w != "{"_L1)
+                        if (k >= 0 && isOne(scan.word(k), {"if"_L1, "for"_L1, "while"_L1, "with"_L1, "constexpr"_L1, "foreach"_L1, "Q_FOREACH"_L1, "forever"_L1}) && w != "{"_L1)
                             owner = k;
                     }
                     const bool isCase = isOne(w, {"case"_L1, "default"_L1}) && in.kind == Scan::Block::Script;
-                    if (owner >= 0 && w != "{"_L1) {
+                    if (w == "else"_L1 && owner < 0) { // below its if, which may be further in than the block
+                        int found = -1;
+                        for (int i = begin - 1; i > in.token && found < 0; --i)
+                            if (scan.in(i) == block && scan.word(i) == "if"_L1 && was[lineOf(scan.tokens[i].from)] == was[l])
+                                found = i;
+                        if (found >= 0)
+                            want = now[lineOf(scan.tokens[found].from)];
+                        else if (state.label >= 0)
+                            want = now[state.label] + 4;
+                    } else if (cpp && isAccess(scan, begin)) {
+                        want = block > 0 ? now[lineOf(scan.tokens[in.token].from)] : 0;
+                    } else if (owner >= 0 && w != "{"_L1) {
                         want = now[lineOf(scan.tokens[owner].from)] + 4;
                     } else if (isCase) {
                         const int o = lineOf(scan.tokens[in.token].from);
                         want = was[l] <= was[o] ? now[o] : now[o] + 4;
                         state.label = l;
                     } else if (state.label >= 0) {
-                        want = now[state.label] + 4;
+                        want = now[state.label] + (cpp && w == "{"_L1 && was[l] <= was[state.label] ? 0 : 4);
                     }
                 }
             }
@@ -484,6 +588,10 @@ Definition definition(const Scan &scan, int position)
             }
             return r;
         }
+    }
+    if (t >= 2 && scan.word(t - 1) == "."_L1 && scan.word(t - 2)[0].isUpper() && !w[0].isUpper()) { // Backend.start()
+        r.type = scan.word(t - 2).toString(), r.member = w;
+        return r;
     }
     if (w[0].isUpper()) {
         if (const int c = component(w); c >= 0)

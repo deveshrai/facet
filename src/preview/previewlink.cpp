@@ -50,8 +50,11 @@ void PreviewLink::apply() { m_client->triggerLoad(QUrl()); }
 void PreviewLink::serve(const QString &path)
 {
     QByteArray contents;
-    if (!path.startsWith(':') && QFileInfo(path).isDir())
-        m_client->sendDirectory(path, m_folders(path));
+    if (!path.startsWith(':') && (QFileInfo(path).isDir() || path.endsWith("/facet-cpp")))
+        if (QStringList names; m_folders(path, &names))
+            m_client->sendDirectory(path, names);
+        else
+            m_client->sendError(path);
     else if (!path.startsWith(':') && m_files(path, &contents))
         m_client->sendFile(path, contents);
     else

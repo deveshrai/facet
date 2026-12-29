@@ -30,6 +30,8 @@ With `--viewer` the same program is the preview. Facet starts it that way by its
 | `FACET_VIEWER` | Another program to use for the preview |
 | `FACET_PICTURES` | For the tests: a folder to leave pictures in |
 | `FACET_APPS` | For the tests: folders of apps to try, with `:` between them |
+| `FACET_QT` | On a Mac: the Qt to build C++ with, such as `~/Qt/6.12.0/macos` with its whole path. Without it, Facet looks in `~/Qt`, `/opt/Qt` and at Homebrew's |
+| `FACET_NO_COMPILER=1` | Doesn't build C++, but shows [stand-ins](../MANUAL.md#stand-ins) |
 
 Qt's own work too, and are passed on to the preview: `QT_QUICK_CONTROLS_STYLE=Material` changes the look behind a plain
 `import QtQuick.Controls`, `QT_SCALE_FACTOR` the size of everything.
@@ -141,6 +143,13 @@ for everything because it left traces: in 150 random edits, 7 of 15 pictures dif
 
 [docs/PLAN.md](../PLAN.md) has the measurements.
 
+**C++** is built by `Native`, with Qt's own tools and without CMake: `moc` for the headers with `Q_OBJECT`, `qmltyperegistrar` for the types, `clang++` for each file, all into one library. What
+hasn't changed isn't built again. The preview is started with `--library`, loads it, and registers the types in a module called `FacetNative`. The `qmldir` that Facet makes up for each folder
+imports that, so pages know the types without an import, as in an app. A new library needs a new process; the page gets back what it had made of itself.
+The packaged Facet has its own copy of Qt, and the library uses that one. Only parts of Qt that Facet doesn't have come from the Qt it was built with.
+
+**What isn't code** the preview reads and writes itself. If Facet sent it such files, what an app saves would stay in the preview's memory.
+
 ## Classes
 
 The program is C++ with an interface in QML. `src/editor` doesn't need Qt's private parts, `src/preview` does and keeps them to itself.
@@ -151,6 +160,8 @@ The program is C++ with an interface in QML. `src/editor` doesn't need Qt's priv
 | [`File`](../../src/editor/file.h) | An open file: its text, its undo history, whether it has changed on the disk |
 | [`Scan`](../../src/editor/scan.h) | Reads QML that is still being written: objects, what they declare, what is at a place |
 | [`Completer`](../../src/editor/completer.h) | What could follow at a place |
+| [`CppFile`, `CppTypes`](../../src/editor/cpp.h) | What a C++ file has for QML, and the stand-ins made of that |
+| [`Native`](../../src/editor/native.h) | Builds the C++ of a folder into a library for the preview |
 | [`Tool`](../../src/editor/toolbox.h) | The components of the toolbox, and how one gets into a file |
 | [`Messages`](../../src/editor/messages.h) | What the page has said, as a model for a list |
 | [`Session`](../../src/preview/session.h) | One preview: starts it, sends changes, hears how it went, starts it again after a crash |

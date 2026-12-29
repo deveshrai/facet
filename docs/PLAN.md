@@ -42,7 +42,8 @@ looked at.
 
 - **The preview is another process.** QML that hangs or crashes then doesn't take the editor and your unsaved
   work with it.
-- **The viewer is for plain QML.** It has Qt Quick and its controls, but not the C++ of your app.
+- **The viewer is for plain QML,** and for the C++ in the folder: on a Mac Facet builds that into a library, which the
+  viewer loads. Elsewhere it gets stand-ins made from the headers.
 - **Your app is for everything else.** It has its own types and data. It needs a debug build with
   `QT_QML_DEBUG`, which opens a port, so never in a release.
 - **Facet's interface is Qt Quick itself**, one layout that adapts from phone to desktop.
@@ -61,8 +62,10 @@ Measured on 27 December 2026, on a Mac with an M3.
 - **After a hang** a new preview is there in about half a second. After a crash it comes back by itself.
 - **No build is needed.** `pragma Singleton` normally needs a `qmldir` that CMake writes. Facet makes up its
   lines, so Quarry's Barista and Weather run straight from their folders.
-- **C++ types are the limit.** Of seven Quick samples, those two run, two show without their
-  data, and three don't start because they need modules or types from their own C++.
+- **C++ types were the limit.** Of seven Quick samples, those two ran, two showed without their
+  data, and three didn't start because they need modules or types from their own C++. Since 0.5, 7 of Quarry's 11
+  Quick samples with C++ are built and run from their folders in 2 to 5 seconds. Two need libraries that aren't Qt's, and two
+  crash without the shaders that CMake compiles for them.
 - **Android works too.** The preview ran in a second process, and Android put it beside the editor in a
   split screen by itself. Seen once, on an emulator; editing there hasn't been tried.
 
@@ -75,7 +78,7 @@ Measured on 27 December 2026, on a Mac with an M3.
 | | Step | Done when |
 |---|---|---|
 | 1 ✅ | **Prove it.** The smallest editor and viewer, on the Mac. Android follows once the Mac is good. | A color changed in the text shows in the preview in under a second, and the page you were on stays |
-| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search and replace, completion, starter pages, a toolbox, menus, drafts, export as a Qt project. | An hour of real work without missing another editor |
+| 2 | **An editor to work in.** Done: folders, tabs, mistakes marked in the text, undo, search and replace, completion, starter pages, a toolbox, menus, drafts, C++ classes, export as a Qt project. | An hour of real work without missing another editor |
 | 3 | **Preview sizes.** Done: phone, tablet, window; light and dark. To do: turning, text size, right to left. | The Qt Quick samples can be checked at every size without building them |
 | 4 | **Running apps.** Connect to a debug build here or on another device. | Editing on the Mac changes a sample running on the tablet |
 | 5 | **Tap to find the code.** | A tap opens the right line in the samples |
@@ -93,7 +96,7 @@ files all along.
   the project has to be in a shared folder. An *Open in Facet* in Quarry is the goal.
 - **Modules.** A file that imports something the viewer doesn't have can't be shown. Which modules come with
   it decides the size of the download.
-- **C++ types.** For the viewer, stand-ins with made-up data may be enough. Otherwise, connect to the app.
+- **C++ on Android.** Facet has no compiler there, and a phone's app may not start one. It may load a library, though. Quarry could build one from the folder and hand it over.
 - **iPhone and iPad.** Not planned yet. An app there can't start another process.
 - **The name.** Unrelated software is called Facet too, among them a well-known Rust library. No trademark
   search has been made; do one before a store listing or money.

@@ -37,6 +37,7 @@ public:
     QString path() const { return m_path; }
     QString name() const;
     bool modified() const { return m_text.isModified(); }
+    bool isCode() const; // C++, not QML
     bool canUndo() const { return m_text.isUndoAvailable(); }
     bool canRedo() const { return m_text.isRedoAvailable(); }
     QString plain() const;

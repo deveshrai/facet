@@ -10,14 +10,19 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 
 using namespace Qt::StringLiterals;
+
+const QString Session::standInFolder = u"facet-cpp"_s, Session::moduleFile = u"facet-qmldir"_s;
+static const QRegularExpression singleton(R"(^\s*pragma\s+Singleton\b)"_L1, QRegularExpression::MultilineOption);
 
 // Half-typed text never reaches the preview: that goes on with the last text that could be read.
 static QString syntaxError(const QString &path, const QString &text)
@@ -151,6 +156,11 @@ void Session::refresh(bool apply)
         m_link->send(it.key(), now);
         any = true;
     }
+    for (auto it = m_read.begin(); it != m_read.end(); ++it)
+        if (const QDateTime now = QFileInfo(it.key()).lastModified(); now != *it) {
+            *it = now;
+            any = true;
+        }
     if (any && apply)
         sendChange();
     else if (!apply)
@@ -173,12 +183,14 @@ void Session::restart()
         return;
     }
     m_link = std::make_unique<PreviewLink>(m_base + "p"_L1, [this](const QString &p, QByteArray *c) {
-                                               const bool there = contents(p, c);
-                                               if (there && p != m_base + 's')
-                                                   m_served.insert(p, *c);
-                                               return there;
+                                               return serve(p, c);
                                            },
-                                           [this](const QString &p) { return m_folders.insert(p, entries(p)).value(); });
+                                           [this](const QString &p, QStringList *names) {
+                                               if (!servesFolder(p))
+                                                   return false;
+                                               *names = m_folders.insert(p, entries(p)).value();
+                                               return true;
+                                           });
     connect(m_link.get(), &PreviewLink::connected, this, [this] {
         for (auto it = m_texts.cbegin(); it != m_texts.cend(); ++it)
             m_link->send(it.key(), it.value());
@@ -198,15 +210,34 @@ void Session::restart()
         a << "--geometry"_L1 << u"%1,%2,%3,%4"_s.arg(m_geometry.x()).arg(m_geometry.y()).arg(m_geometry.width()).arg(m_geometry.height());
     if (testing)
         a << "--testing"_L1;
+    // As the address of the file is, because Android takes arguments apart at spaces
+    const auto encoded = [](const QString &path) { return QString::fromLatin1(QUrl::toPercentEncoding(path, "/")); };
+    if (!m_native.library.isEmpty())
+        a << "--library"_L1 << encoded(m_native.library) << "--plugins"_L1 << encoded(m_native.plugins) << "--sources"_L1 << encoded(m_native.folder);
+    if (!m_native.also.isEmpty())
+        a << "--module"_L1 << m_native.also << "--top"_L1 << encoded(m_native.folder);
     a << m_link->argument();
     m_since.start();
     m_starter->start(a);
+}
+
+void Session::setNative(const Native &n)
+{
+    const bool same = n == m_native;
+    m_native = n;
+    if (same)
+        return;
+    if (m_state == Stopped)
+        return;
+    m_crashes = 0;
+    restart();
 }
 
 void Session::stop()
 {
     m_answer.stop();
     m_served.clear();
+    m_read.clear();
     m_folders.clear();
     if (m_state == Stopped && !m_link)
         return;
@@ -258,6 +289,13 @@ void Session::setText(const QString &file, const QString &text)
 // The preview remembers what was in a folder. A component made since then would be unknown to it.
 void Session::sendFolders()
 {
+    if (const QString m = m_native.folder + '/'_L1 + moduleFile; m_served.contains(m)) {
+        QByteArray c;
+        if (contents(m, &c) && c != m_served.value(m)) {
+            m_served.insert(m, c);
+            m_link->send(m, c);
+        }
+    }
     for (auto it = m_folders.begin(); it != m_folders.end(); ++it) {
         const QStringList now = entries(it.key());
         if (now == *it)
@@ -374,11 +412,44 @@ void Session::fromViewer(const QJsonObject &o)
         for (const QJsonValue &v : o["all"_L1].toArray())
             all << Message::fromJson(v.toObject());
         emit said(all);
+    } else if (what == "moved"_L1) {
+        m_geometry = {o["x"_L1].toInt(), o["y"_L1].toInt(), o["width"_L1].toInt(), o["height"_L1].toInt()};
     } else if (what == "state"_L1) {
         m_kept = o["values"_L1].toObject();
     } else if (what == "answer"_L1) {
         emit answered(o["value"_L1]);
     }
+}
+
+// Qt keeps what it's given in memory, and what an app writes to such a file never gets to the disk.
+// So the preview is given only what is code. The rest it reads and writes itself.
+bool Session::serve(const QString &path, QByteArray *out)
+{
+    if (path == m_base + 's')
+        return contents(path, out);
+    const QString name = path.section('/'_L1, -1);
+    if (name != "qmldir"_L1 && name != moduleFile && !name.endsWith(".qml"_L1, Qt::CaseInsensitive) && !name.endsWith(".js"_L1, Qt::CaseInsensitive) && !name.endsWith(".mjs"_L1, Qt::CaseInsensitive)) {
+        const QString top = m_native.folder.isEmpty() ? QFileInfo(m_file).path() : m_native.folder;
+        if (const QFileInfo i(path); path.startsWith(top + '/'_L1) && i.isFile())
+            m_read.insert(path, i.lastModified());
+        return false;
+    }
+    if (!contents(path, out))
+        return false;
+    m_served.insert(path, *out);
+    return true;
+}
+
+// The same goes for the lists of what is in folders. The preview needs those with pages, and the way there.
+bool Session::servesFolder(const QString &path) const
+{
+    if (path.endsWith('/'_L1 + standInFolder))
+        return true;
+    const QString in = path + '/'_L1;
+    for (const QString &top : {m_native.folder, QFileInfo(m_file).path()})
+        if (!top.isEmpty() && (top + '/'_L1).startsWith(in))
+            return true;
+    return !QDir(path).entryList({"*.qml"_L1, "*.js"_L1, "*.mjs"_L1, "qmldir"_L1}, QDir::Files).isEmpty();
 }
 
 bool Session::contents(const QString &path, QByteArray *out) const
@@ -391,9 +462,20 @@ bool Session::contents(const QString &path, QByteArray *out) const
         *out = *it;
         return true;
     }
+    if (!m_native.also.isEmpty() && path == m_native.folder + '/'_L1 + moduleFile) {
+        *out = moduleLines() + '\n';
+        return true;
+    }
+    if (const QString in = '/'_L1 + standInFolder + '/'_L1; path.contains(in)) {
+        const QString n = path.section('/'_L1, -1).chopped(4);
+        *out = m_native.standIns.value(n, m_native.standIns.value(n + " singleton"_L1));
+        return !out->isEmpty();
+    }
     QFile f(path);
     if (f.open(QIODevice::ReadOnly)) {
         *out = f.readAll();
+        if (path.endsWith("/qmldir"_L1))
+            *out += '\n' + nativeLines(path.chopped(7));
         return true;
     }
     if (path.endsWith("/qmldir"_L1))
@@ -401,24 +483,72 @@ bool Session::contents(const QString &path, QByteArray *out) const
     return !out->isEmpty();
 }
 
+// The module that CMakeLists.txt makes of the folder: Qt finds it by this, see Resources in viewer.cpp.
+QByteArray Session::moduleLines() const
+{
+    QByteArray r;
+    QSet<QString> seen;
+    for (const QString &p : m_native.pages) {
+        const QString type = p.section('/'_L1, -1).chopped(4);
+        QByteArray text;
+        if (type.isEmpty() || !type[0].isUpper() || p.contains(' '_L1) || seen.contains(type) || !contents(m_native.folder + '/'_L1 + p, &text))
+            continue;
+        seen << type;
+        r += (singleton.match(QString::fromUtf8(text)).hasMatch() ? "singleton " : "") + type.toUtf8() + " 1.0 " + p.toUtf8() + '\n';
+    }
+    if (!m_native.library.isEmpty())
+        r += "import " + m_native.module.toUtf8() + '\n';
+    return r + nativeStandIns();
+}
+
+// What makes the C++ types known in a folder, as they are in an app: without an import.
+QByteArray Session::nativeLines(const QString &folder) const
+{
+    // Qt also looks for modules in places where there is no such folder
+    if (!(folder + '/'_L1).startsWith(m_native.folder + '/'_L1) || !QFileInfo(folder).isDir())
+        return {};
+    QByteArray r = m_native.also.isEmpty() ? QByteArray() : "import " + m_native.also.toUtf8() + '\n';
+    if (!m_native.library.isEmpty())
+        return r + "import " + m_native.module.toUtf8() + '\n';
+    return r + nativeStandIns();
+}
+
+QByteArray Session::nativeStandIns() const
+{
+    QByteArray r;
+    for (auto i = m_native.standIns.cbegin(); i != m_native.standIns.cend(); ++i) {
+        const QString n = i.key().section(' '_L1, 0, 0);
+        r += (i.key() == n ? n + " 1.0 "_L1 : "singleton "_L1 + n + " 1.0 "_L1).toUtf8() + (standInFolder + '/'_L1 + n + ".qml\n"_L1).toUtf8();
+    }
+    return r;
+}
+
 // CMake writes a qmldir into the build folder, which is what makes `pragma Singleton` work. Here
 // the files are used as they are, without a build, so Facet makes up the lines that matter.
 QByteArray Session::qmldir(const QString &folder) const
 {
-    static const QRegularExpression pragma(R"(^\s*pragma\s+Singleton\b)"_L1, QRegularExpression::MultilineOption);
     QByteArray lines;
     for (const QString &name : QDir(folder).entryList({"*.qml"_L1}, QDir::Files)) {
         QByteArray text;
-        if (name.at(0).isUpper() && contents(folder + '/' + name, &text) && pragma.match(QString::fromUtf8(text)).hasMatch())
+        if (name.at(0).isUpper() && contents(folder + '/' + name, &text) && singleton.match(QString::fromUtf8(text)).hasMatch())
             lines += "singleton " + name.chopped(4).toUtf8() + ' ' + name.toUtf8() + '\n';
     }
-    return lines;
+    return lines + nativeLines(folder);
 }
 
 QStringList Session::entries(const QString &folder) const
 {
+    if (folder.endsWith('/'_L1 + standInFolder)) {
+        QStringList all;
+        for (auto i = m_native.standIns.cbegin(); i != m_native.standIns.cend(); ++i)
+            all << i.key().section(' '_L1, 0, 0) + ".qml"_L1;
+        return all;
+    }
     QStringList names = QDir(folder).entryList();
-    if (!names.contains("qmldir"_L1) && !qmldir(folder).isEmpty())
+    const bool pages = std::any_of(names.cbegin(), names.cend(), [](const QString &n) { return n.endsWith(".qml"_L1); });
+    if (pages && !names.contains("qmldir"_L1) && !qmldir(folder).isEmpty())
         names << "qmldir"_L1;
+    if (!m_native.also.isEmpty() && folder == m_native.folder)
+        names << moduleFile;
     return names;
 }

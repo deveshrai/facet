@@ -39,8 +39,8 @@ void Messages::add(const QList<Message> &some)
             continue;
         }
         if (m_all.size() >= most) {
-            beginRemoveRows({}, 0, 0);
-            m_all.removeFirst();
+            beginRemoveRows({}, m_built, m_built);
+            m_all.removeAt(m_built);
             endRemoveRows();
         }
         beginInsertRows({}, int(m_all.size()), int(m_all.size()));
@@ -52,12 +52,36 @@ void Messages::add(const QList<Message> &some)
     emit changed();
 }
 
+void Messages::setBuilt(const QList<Message> &some)
+{
+    const QList<Message> now = some.mid(0, 100);
+    if (now.isEmpty() && m_built == 0)
+        return;
+    beginResetModel();
+    m_all = now + m_all.sliced(m_built);
+    m_built = int(now.size());
+    endResetModel();
+    emit changed();
+}
+
+void Messages::begin()
+{
+    if (m_all.size() == m_built)
+        return;
+    beginResetModel();
+    m_all.resize(m_built);
+    m_trouble = {};
+    endResetModel();
+    emit changed();
+}
+
 void Messages::clear()
 {
     if (m_all.isEmpty())
         return;
     beginResetModel();
     m_all.clear();
+    m_built = 0;
     m_trouble = {};
     endResetModel();
     emit changed();

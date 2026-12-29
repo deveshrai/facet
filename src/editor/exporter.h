@@ -19,6 +19,7 @@ public:
     struct Plan
     {
         QStringList code, others; // relative to the folder. The code: QML and JavaScript
+        QStringList native; // the C++
         qint64 bytes = 0;
         bool window = false; // the page is one. If not, it's put into one
         QStringList notes; // what might not work
@@ -37,6 +38,7 @@ public:
 
 private:
     QByteArray bytes(const QString &name) const;
+    static QString inProject(const QStringList &native, const QString &name); // src/...
     QString text(const QString &name) const { return QString::fromUtf8(bytes(name)); }
     void follow(const QString &name, QStringList *code, QStringList *others, QStringList *notes) const;
     QStringList assets(const QString &folder, bool deep) const;
@@ -45,6 +47,6 @@ private:
     QString wrapper(const QString &page, const QString &title, const QStringList &code) const;
 
     const QDir m_dir;
-    const QStringList m_names;
+    QStringList m_names, m_native;
     const Open m_open;
 };
