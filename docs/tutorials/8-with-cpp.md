@@ -7,13 +7,10 @@ in C++. That's how most Qt apps are made: QML for what one sees, C++ for the wor
 
 <img src="../pictures/t8-end.png" width="360" alt="The finished page">
 
-**On a Mac,** Facet builds the C++ as you write and runs it in the preview. For that it needs two things that Qt developers have anyway:
+Facet builds the C++ as you write and runs it in the preview. **On Android** all it needs for that is in the app. **On a Mac** it needs two things that Qt developers have anyway:
 
 - Apple's command line tools: `xcode-select --install` in the Terminal
 - Qt 6.12 for macOS, from [Qt's installer](https://www.qt.io/download-qt-installer-oss), in its usual place, `~/Qt`
-
-**On Android** there's no compiler. The preview has *stand-ins* there: the class is known with all it has, but its functions do nothing. You can design the
-page like that, and then [let Quarry build it](#7-into-an-app).
 
 ## 1. The page, with made-up numbers
 
@@ -64,7 +61,7 @@ Pane {
 
 ## 2. A class
 
-*File › New C++ Class…* shows four kinds:
+*File › New C++ Class…* shows four kinds. They're also in *Components*, in the group *C++*:
 
 | | |
 |---|---|
@@ -192,7 +189,8 @@ After a moment the red line is gone. You didn't press anything to build it, and 
 
 ## 4. The page asks the class
 
-Back in `Main.qml`, make one, and let the numbers come from it. When you type `stats.` you get suggestions: Facet has read them from the `.h` file.
+Back in `Main.qml`, make one, and let the numbers come from it. When you type `stats.` you get suggestions: Facet has read them from the `.h` file. In the `.cpp` there are some, too: these
+come from the compiler, and know Qt's classes.
 
 <!-- text: Main.qml -->
 ```js
@@ -262,7 +260,7 @@ Write into the field in the preview: the numbers follow each letter. All three w
 - **The page shows a property:** `value: stats.words` is read again after `emit textChanged()`.
 - **The page calls a function:** `stats.tidied()` when the button is pressed.
 
-There's a fourth, the other way round: **the class says that something has happened.** Add a signal such as `void tooLong();` below `signals:`, `emit tooLong();` where it's
+There's a fourth, the other way round: **the class says that something has happened.** With `TextStats.h` in front, choose *Code › Add Signal…* and write `tooLong()`. Put `emit tooLong();` where it's
 the case, and the page can write `onTooLong: …` in `TextStats { }`.
 
 **Go to where it's made:** put the cursor on `tidied` and press **F12**.
@@ -278,8 +276,7 @@ If the C++ crashes, only the preview does. It comes back by itself, and Facet an
 
 ## 6. Data that isn't there yet
 
-The page and the class can be made by two people, or on two days: as long as the `.h` file says what there will be, the page can be written. It's also what makes the
-stand-ins on Android useful.
+The page and the class can be made by two people, or on two days: as long as the `.h` file says what there will be, the page can be written.
 
 ## 7. Into an app
 

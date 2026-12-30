@@ -2,8 +2,10 @@
 package io.github.deveshrai.facet;
 
 import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -64,6 +66,17 @@ public class ViewerActivity extends QtActivity
                 if (pid(context) == now)
                     Process.killProcess(now);
             }, 700);
+    }
+
+    // Whether this preview ended by a mistake, and wasn't closed.
+    public static boolean crashed(Context context, int pid)
+    {
+        if (Build.VERSION.SDK_INT < 30)
+            return false;
+        ActivityManager m = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        for (ApplicationExitInfo i : m.getHistoricalProcessExitReasons(null, pid, 1))
+            return i.getReason() == ApplicationExitInfo.REASON_CRASH || i.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE;
+        return false;
     }
 
     // ---- in the preview's process

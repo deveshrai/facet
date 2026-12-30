@@ -11,12 +11,14 @@ ColumnLayout {
     required property bool touch
     property var open: touch ? {} : { [work.toolbox[0]?.group]: true } // on a phone, all the groups first
     signal picked(int index)
+    signal pickedOwn(string does) // the first group: see ownTools
     signal menu(Item item, var tool)
 
+    readonly property bool page: (work.current?.name ?? ".qml").endsWith(".qml")
     readonly property var rows: {
         const r = [], sought = search.text.trim().toLowerCase()
         let group = ""
-        for (const t of work.toolbox) {
+        for (const t of work.ownTools.concat(page ? work.toolbox : [])) {
             if (sought) {
                 if ((t.name + " " + t.about + " " + t.group).toLowerCase().includes(sought))
                     r.push(t)
@@ -26,11 +28,12 @@ ColumnLayout {
                 group = t.group
                 r.push({ head: group })
             }
-            if (open[group])
+            if (open[group] || !page)
                 r.push(t)
         }
         return r
     }
+    function take(t) { t.does ? pickedOwn(t.does) : picked(t.index) }
     spacing: 0
 
     TextField {
@@ -43,7 +46,7 @@ ColumnLayout {
         inputMethodHints: Qt.ImhNoPredictiveText
         background: Rectangle { radius: 7; color: Theme.window; border.color: search.activeFocus ? Theme.accent : Theme.line }
         Keys.onEscapePressed: clear()
-        onAccepted: if (box.rows.length && text) box.picked(box.rows[0].index)
+        onAccepted: if (box.rows.length && text) box.take(box.rows[0])
     }
     ListView {
         id: view
@@ -62,11 +65,11 @@ ColumnLayout {
             implicitHeight: head ? (box.touch ? 44 : 32) : (box.touch ? 54 : 44)
             text: head ? entry.head : entry.name ?? ""
             leftPadding: 8
-            onPressAndHold: if (!head) box.menu(row, entry)
-            TapHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedButtons: Qt.RightButton; enabled: !row.head; onTapped: box.menu(row, row.entry) }
+            onPressAndHold: if (!head && !entry.does) box.menu(row, entry)
+            TapHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedButtons: Qt.RightButton; enabled: !row.head && !row.entry.does; onTapped: box.menu(row, row.entry) }
             onClicked: {
                 if (!head) {
-                    box.picked(entry.index)
+                    box.take(entry)
                     return
                 }
                 box.open = Object.assign({}, box.open, { [entry.head]: !box.open[entry.head] })
@@ -86,7 +89,7 @@ ColumnLayout {
                     x: row.head ? 16 : 22
                     anchors.verticalCenter: parent.verticalCenter
                     size: row.head ? 18 : 22
-                    paths: row.head ? Icons.group(row.entry.head) : Icons.component(row.entry.name ?? "", row.entry.group ?? "")
+                    paths: row.head ? Icons.group(row.entry.head) : row.entry.does ? Icons.classes[row.entry.picture] ?? Icons.menu[row.entry.does] : Icons.component(row.entry.name ?? "", row.entry.group ?? "")
                     color: Icons.color(row.entry.head ?? row.entry.group ?? "")
                 }
                 Column {

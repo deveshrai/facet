@@ -36,10 +36,11 @@ Popup {
     }
     function suggest(asked) {
         const at = editor.cursorPosition
+        wanted = asked
         const o = editor.activeFocus && editor.selectionStart === editor.selectionEnd ? work.offers(at, editor.preeditText, asked) : {}
         const before = editor.getText(at - 1, at) + editor.preeditText
         // Without a letter yet: only after a dot, or where there are a few values to choose from
-        if (!o.list?.length || (!asked && o.written === "" && !before.endsWith(".") && (o.sure || editor.getText(at - 2, at) !== ": "))) {
+        if (!o.list?.length || (!asked && o.written === "" && !o.open && !before.endsWith(".") && (o.sure || editor.getText(at - 2, at) !== ": "))) {
             close()
             return
         }
@@ -50,6 +51,15 @@ Popup {
         list.positionViewAtBeginning()
         place()
         open()
+    }
+    // The compiler has answered. If the cursor went elsewhere meanwhile, it was about another place.
+    property bool wanted: false
+    Connections {
+        target: popup.work
+        function onHintsReady() {
+            if (popup.editor.activeFocus && !popup.busy)
+                popup.suggest(popup.wanted)
+        }
     }
     Connections { // the preview opens beside it, or the keyboard closes
         target: popup.area

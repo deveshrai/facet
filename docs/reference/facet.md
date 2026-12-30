@@ -143,7 +143,8 @@ for everything because it left traces: in 150 random edits, 7 of 15 pictures dif
 
 [docs/PLAN.md](../PLAN.md) has the measurements.
 
-**C++** is built by `Native`, with Qt's own tools and without CMake: `moc` for the headers with `Q_OBJECT`, `qmltyperegistrar` for the types, `clang++` for each file, all into one library. What
+**C++** is built by `Native`, with Qt's own tools and without CMake: `moc` for the headers with `Q_OBJECT`, `qmltyperegistrar` for the types, `clang++` for each file, all into one library. On Android these
+are in the package as `libfacet_*.so`, since only from there an app may start programs; `tools/make-compiler.sh` builds the compiler, and `tools/make-kit.py` packs it with the headers it reads. What
 hasn't changed isn't built again. The preview is started with `--library`, loads it, and registers the types in a module called `FacetNative`. The `qmldir` that Facet makes up for each folder
 imports that, so pages know the types without an import, as in an app. A new library needs a new process; the page gets back what it had made of itself.
 The packaged Facet has its own copy of Qt, and the library uses that one. Only parts of Qt that Facet doesn't have come from the Qt it was built with.
@@ -162,6 +163,8 @@ The program is C++ with an interface in QML. `src/editor` doesn't need Qt's priv
 | [`Completer`](../../src/editor/completer.h) | What could follow at a place |
 | [`CppFile`, `CppTypes`](../../src/editor/cpp.h) | What a C++ file has for QML, and the stand-ins made of that |
 | [`Native`](../../src/editor/native.h) | Builds the C++ of a folder into a library for the preview |
+| [`Hints`](../../src/editor/hints.h) | What could follow at a place in C++: asks the compiler |
+| [`Members`](../../src/editor/members.h) | A new property, function or signal in all the places of a class it needs |
 | [`Tool`](../../src/editor/toolbox.h) | The components of the toolbox, and how one gets into a file |
 | [`Messages`](../../src/editor/messages.h) | What the page has said, as a model for a list |
 | [`Session`](../../src/preview/session.h) | One preview: starts it, sends changes, hears how it went, starts it again after a crash |

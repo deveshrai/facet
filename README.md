@@ -21,8 +21,8 @@ its own: you don't need Quarry to use it.
 
 ## What it does now
 
-- **C++ behind the pages.** Begin a class, call its functions from the page, and on a Mac Facet builds it as you write and runs it in the
-  preview, without a project. On Android stand-ins take its place until Quarry builds the app.
+- **C++ behind the pages.** Put a class into a page, call its functions, and Facet builds it as you write and runs it in the preview,
+  without a project. On Android the compiler is in the app. Suggestions in C++ come from the compiler, too.
 - **Suggestions while you type:** properties, values, types, and your own ids, components and C++ classes.
 - **12 pages to start from**, from a blank one to a dashboard or a chat.
 - **A toolbox with 100 components.** A click writes one at the cursor, with the imports it needs.
@@ -40,7 +40,7 @@ its own: you don't need Quarry to use it.
 - **Brackets and quotes close themselves**, and tidying up can be automatic, if you want that.
 - Tabs, undo for each file, find and replace, drafts of what isn't saved, and files changed by other programs.
 
-**What it can't show yet:** C++ that needs other libraries than Qt's, and on Android any C++. The pages show with stand-ins then.
+**What it can't show yet:** C++ that needs other libraries than Qt's. The pages show with stand-ins then.
 
 ## What comes next
 
@@ -79,7 +79,8 @@ It needs Qt 6.12.
     open build/facet.app
 
 `tools/make-dmg.sh ~/Qt/6.12.0/macos` makes a disk image with an app that needs no Qt.
-`tools/make-apk.sh` makes the Android package; its first lines say what it needs.
+`tools/make-apk.sh` makes the Android package; its first lines say what it needs. The compiler in it comes from
+`tools/make-compiler.sh`, which has to run once before and takes about half an hour. Without it, C++ is shown with stand-ins.
 
 ### For Googlebooks with Intel processors
 

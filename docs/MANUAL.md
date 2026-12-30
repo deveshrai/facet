@@ -1,7 +1,7 @@
 # Facet's manual
 
 Facet is an editor for QML with a live preview: you change the text, and the interface changes with it. This manual is about all of
-it, for Facet 0.5 on the Mac and on Android.
+it, for Facet 0.6 on the Mac and on Android.
 
 **Other places to look:** the [tutorials](tutorials/README.md) make eight things from an empty page to the end. The
 [API reference](reference/README.md) lists what there is to write in QML.
@@ -41,7 +41,7 @@ It's good for
 - **designing** pages and components of an app, on a computer or right on the device,
 - **trying** things out: an animation, a layout, an idea,
 - **learning** QML, since every step shows at once,
-- **C++ behind the pages**: on a Mac it's built and run in the preview, too.
+- **C++ behind the pages**: it's built and run in the preview, too, also on a phone.
 
 It isn't for building apps that can be installed. Your files are plain QML and C++, so you take them into a Qt project for that, with
 [Quarry](https://github.com/deveshrai/quarry) on Android, or with Qt Creator on a computer.
@@ -620,7 +620,7 @@ The preview is a program of its own. Whatever happens to it, the editor and your
 
 ## What it can't show
 
-**C++ that can't be built here:** on Android, without Qt on the Mac, or when it needs other libraries than Qt's. The page shows all the same, with [stand-ins](#stand-ins).
+**C++ that can't be built here:** without Qt on the Mac, or when it needs other libraries than Qt's. The page shows all the same, with [stand-ins](#stand-ins).
 
 **Modules Facet doesn't have.** These are there:
 
@@ -697,7 +697,9 @@ makes a small app that way, step by step.
 
 ![A new class, and one in the editor](pictures/cpp.png)
 
-**Begin a class** with *File › New C++ Class…*. It asks for a name and makes two files, a `.h` that says what the class has, and a `.cpp` with the code. Four kinds are there to begin with:
+**Put a class into a page.** With the page in front, open *Components* (on a phone **+**) and the group *C++* at the top. Choose what kind, give it a name, and Facet makes the class, ready for QML, and writes a
+first use of it at the cursor. The classes you have already are in that group as well. *File › New C++ Class…* makes one without a page, or with it if you tick *Use it in …*. There are two files for each: a `.h`
+that says what the class has, and a `.cpp` with the code. The kinds:
 
 | | In a page |
 |---|---|
@@ -719,32 +721,50 @@ Each is a working example with a comment that shows how a page uses it.
 | `Q_INVOKABLE int sum(int a, int b);` | `onClicked: total = Shop.sum(1, 2)` |
 | `signals: void sold(const QString &what);` | `onSold: what => …`, or `Connections` for a singleton |
 
-Facet reads the `.h` files, so [suggestions](#suggestions) have the class, its properties, functions, signals and enums as soon as you've written them. *Go to Definition* jumps to them, and **F4** goes from a `.h` to its
+**Give a class more.** With a `.h` or `.cpp` in front, *Components* has *Property*, *Function* and *Signal* instead, and so do the *Code* menu and the menu in the text. Write what you want as in C++, and Facet puts it into all the places it needs:
+
+| | You write | Facet writes |
+|---|---|---|
+| **Property** | `int count = 3` | `Q_PROPERTY`, the function that reads it and the one that sets it, the signal, and the variable |
+| **Function** | `int sum(int a, int b)` | the line with `Q_INVOKABLE` in the `.h`, and the empty function in the `.cpp`, with the cursor in it |
+| **Signal** | `finished(const QString &result)` | the line below `signals:` |
+
+It adds the `#include` for Qt's types as well. One *Undo* in each file takes it back.
+
+**Suggestions in C++** come from the compiler, so they know Qt's classes and yours: what follows `.`, `->` and `::`, what a function takes once you've typed its bracket, virtual functions to
+override in a class, and Qt's headers after `#include <`. A class of Qt that the file doesn't include yet is offered with its `#include`. The first time in a file takes a few seconds; after that they're there as you type.
+
+In the pages, Facet reads the `.h` files, so [suggestions](#suggestions) have the class, its properties, functions, signals and enums as soon as you've written them. *Go to Definition* jumps to them, and **F4** goes from a `.h` to its
 `.cpp` and back.
 
-### On a Mac it's built
+### How it's built
 
-It needs Apple's command line tools (`xcode-select --install`) and Qt 6.12 for macOS, from Qt's installer in its usual place, `~/Qt`. Facet also takes an older Qt from 6.5 on, or Homebrew's, but only 6.12.0 has been tried. A project file isn't needed, and there's nothing to press.
+**On Android** the compiler is part of Facet. The first class takes a little longer, because Facet unpacks Qt's headers then, about 30 MB. If you've built Facet yourself with Quarry, it has no compiler, and shows [stand-ins](#stand-ins).
 
-- **As you write.** A moment after you stop typing, Facet builds what has changed, saved or not. That takes one to three seconds for a small class. The preview then starts again, in its place, with what you've
+**On a Mac** it needs Apple's command line tools (`xcode-select --install`) and Qt 6.12 for macOS, from Qt's installer in its usual place, `~/Qt`. Facet also takes an older Qt from 6.5 on, or Homebrew's, but only 6.12.0 has been tried.
+
+A project file isn't needed, and there's nothing to press:
+
+- **As you write.** A moment after you stop typing, Facet builds what has changed, saved or not. That takes a few seconds for a small class. The preview then starts again, in its place, with what you've
   chosen and typed in the page. What the C++ objects held begins anew.
 - **Mistakes** show in the status line with file and line, like those in QML, and warnings in [Messages](#messages-from-your-page). The preview goes on with the version before. *… is declared, but its code is missing* means that the function is in the `.h` and not
   in the `.cpp`.
 - **`qDebug() << value;`** writes into the messages, and a click goes to that line.
 - **A crash** ends only the preview.
-- **What is built:** the classes with `QML_ELEMENT`, and the files those need. Not `main.cpp`, and no tests. Facet sees from the `#include` lines which parts of Qt are used, such as Network or Sql. Other libraries it doesn't know.
-- **Projects from elsewhere** can be opened as they are. Because their C++ could do anything on your computer, Facet asks once for each folder before it builds. *Preview › Build C++* (Command+B) asks again, and also builds again after you've installed something.
+- **What is built:** the classes with `QML_ELEMENT`, and the files those need. Not `main.cpp`, and no tests. Facet sees from the `#include` lines which parts of Qt are used, such as Network or Sql. On Android these are there: Core, Gui, Qml, Quick,
+  Network, Sql, Xml, Svg, Multimedia, OpenGL and Concurrent. Other libraries it doesn't know.
+- **Projects from elsewhere** can be opened as they are. Because their C++ could do anything you can do yourself, Facet asks once for each folder before it builds. *Preview › Build C++* (Command+B, Ctrl+B) asks again, and also builds again after you've installed something.
 
 ### Stand-ins
 
-On Android there is no compiler, and on a Mac there may be none. Then Facet makes something in place of each class from its `.h` file, so that the pages show and can be designed:
+Where there is no compiler, or you don't let Facet use it, it makes something in place of each class from its `.h` file, so that the pages show and can be designed:
 
 - **properties** have the values written in the class, or `0`, `""` and `false`. Pages can read them and set them,
 - **signals** are there, but nobody sends them,
 - **functions** do nothing, and return nothing, `0` or an empty text. *Messages* says when one is called,
 - **a list** has three rows that name their roles, and **a drawn item** is a frame with its name.
 
-The status line says that there are stand-ins. To see the real thing, [export](#exporting-a-qt-project) and let Quarry build it.
+The status line says that there are stand-ins, and why.
 
 ## Recipes
 
@@ -1196,7 +1216,7 @@ keyboard listens to that. The keyboard opens when you tap the text, not when Fac
 
 **With a real keyboard** all [keys](#keys) work, with Ctrl.
 
-**C++** can be written, but not built. The preview has [stand-ins](#stand-ins) for it, and Quarry builds it after the export.
+**C++** is built on the device, like on a Mac. For an app that can be installed, [export](#exporting-a-qt-project) and let Quarry build it.
 
 **Which folders.** Facet can open those in the shared storage, such as *Documents* and *Download*, and on memory cards. Android's file chooser also shows places like Google Drive; Facet can't open
 files from there. Copy them to the device first.
@@ -1237,7 +1257,7 @@ files from there. Copy them to the device first.
 | Larger Text, Smaller Text | Command++, Command+− | Ctrl++, Ctrl+− |
 | Preview This File | Command+R | Ctrl+R |
 | Start Again | Shift+Command+R | Ctrl+Shift+R |
-| Build C++ | Command+B | |
+| Build C++ | Command+B | Ctrl+B |
 | Go to Problem | Command+E | Ctrl+E |
 | Messages | Shift+Command+M | Ctrl+Shift+M |
 | Manual | Command+? | F1 |
@@ -1452,7 +1472,7 @@ What the toolbox has, by group. Each links to the reference if it's a type.
 
 **A value from C++ doesn't follow.** The property needs `NOTIFY`, and the function that changes the value has to `emit` that signal.
 
-**Suggestions don't come.** The file has to end in `.qml`; in C++ files there are none yet. In comments and in texts there are none. After a mistake further up, Facet sometimes can't tell where it is.
+**Suggestions don't come.** The file has to be QML or C++. In C++ the first ones need a moment. In comments and in texts there are none. After a mistake further up, Facet sometimes can't tell where it is.
 
 **The text is too small.** *View › Larger Text*, or **☰** on Android.
 
@@ -1473,7 +1493,7 @@ Facet is free software under the [GPL](../LICENSE), version 3 or later. The samp
 Facet is young. What you may look for and not find yet:
 
 - Replacing in all files at once, and renaming a property in all files that use it
-- Building C++ on Android, and with other libraries than Qt's; suggestions in C++ files
+- C++ with other libraries than Qt's
 - Renaming something in C++ and in the pages at once
 - Connecting to an app that runs already
 - Going from a tap in the preview to the lines behind it, and changing colors and sizes in a panel

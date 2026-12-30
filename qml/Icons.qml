@@ -22,7 +22,7 @@ QtObject {
     readonly property var hues: ({
         "Layout": 195, "Shapes and pictures": 280, "Text": 45, "Buttons": 150, "Input": 170, "Lists": 215,
         "Navigation": 20, "Panels and messages": 320, "Progress": 95, "Touch, mouse and keys": 0,
-        "Animation": 255, "Sound and video": 340, "Logic and data": 70
+        "C++": 280, "Animation": 255, "Sound and video": 340, "Logic and data": 70
     })
 
     function o(x, y, r) { return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z` }
@@ -48,6 +48,7 @@ QtObject {
         ".h": [sheet + "M9.5 10.5V17.5M9.5 14.5a2.2 2.2 0 0 1 4.6 0V17.5", ""],
         ".cpp": [sheet + "M11 12.2a2.6 2.6 0 1 0 0 4.1M13.4 12.6V16M11.7 14.3H15.1", ""],
 
+        "== C++": ["M12.8 8.3a5 5 0 1 0 0 7.4M18.5 9V15M15.5 12H21.5", ""],
         "== Layout": [b(3, 3, 18, 18, 2) + "M3 9H21M9 9V21", ""],
         "ColumnLayout": [b(3, 3, 18, 18, 2), b(6, 6, 12, 3, 1) + b(6, 10.5, 12, 3, 1) + b(6, 15, 12, 3, 1)],
         "RowLayout": [b(3, 3, 18, 18, 2), b(6, 6, 3, 12, 1) + b(10.5, 6, 3, 12, 1) + b(15, 6, 3, 12, 1)],
@@ -178,6 +179,9 @@ QtObject {
     // Those of the menus, by the names that systems have for them. The Mac's menu bar shows its own for these names.
     readonly property var menu: ({
         "class-new": ["M12.8 8.3a5 5 0 1 0 0 7.4M18.5 9V15M15.5 12H21.5", ""],
+        "add:0": ["M4 7H14M4 12H9M4 17H14", o(17.5, 7, 1.8) + o(12.5, 12, 1.8) + o(17.5, 17, 1.8)],
+        "add:1": ["M14.5 5C11 4 11.5 8 11 12S10.5 19.5 7 19M8 11H14.5", ""],
+        "add:2": [o(12, 12, 1.6) + "M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5 5a9.9 9.9 0 0 0 0 14M19 5a9.9 9.9 0 0 1 0 14", ""],
         "go-other": ["M4 8H19M15.5 4.5L19 8L15.5 11.5M20 16H5M8.5 12.5L5 16L8.5 19.5", ""],
         "build": ["M13.5 9.5L5 18a1.8 1.8 0 0 0 2.5 2.5L16 12M10.5 5.5L13.5 3H16.5L21.5 8L18.5 11L16.5 9L14.5 11L11.5 8L12.5 7Z", ""],
         "auto-close": ["M8.5 4H7.5A2 2 0 0 0 5.5 6V9.5A2 2 0 0 1 3.5 12A2 2 0 0 1 5.5 14.5V18A2 2 0 0 0 7.5 20H8.5M15.5 4H16.5A2 2 0 0 1 18.5 6V9.5A2 2 0 0 0 20.5 12A2 2 0 0 0 18.5 14.5V18A2 2 0 0 1 16.5 20H15.5M12 8V16", ""],

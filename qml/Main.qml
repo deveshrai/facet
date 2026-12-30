@@ -92,8 +92,8 @@ ApplicationWindow {
         id: mayBuild
         objectName: "mayBuild"
         text: qsTr("Build the C++ in %1?").arg(work.folder.split("/").pop())
-        informativeText: qsTr("The preview then runs it, and it can do whatever any program on this computer can. So only say yes to code you trust.") + "\n\n"
-            + qsTr("Otherwise the pages are shown with stand-ins in its place. Preview › Build C++ asks again.")
+        informativeText: qsTr("The preview then runs it, and it can do all that Facet may do here, such as reading your files. So only say yes to code you trust.") + "\n\n"
+            + qsTr("Otherwise the pages are shown with stand-ins in its place. Build C++ in the menu asks again.")
         buttons: MessageDialog.Yes | MessageDialog.No
         onButtonClicked: (button, role) => { if (button === MessageDialog.Yes) work.allowCpp() }
     }
@@ -107,6 +107,34 @@ ApplicationWindow {
         suggestions.close()
         editor.deselect()
         editor.cursorPosition = work.insertComponent(index, editor.cursorPosition)
+    }
+    // The same for what is in C++: a class in the page, or something new in a class
+    function insertOwn(does) {
+        const [what, which] = does.split(":")
+        Qt.inputMethod.commit()
+        suggestions.close()
+        if (what === "new")
+            starters.begin("", true, parseInt(which), true)
+        else if (what === "use")
+            editor.cursorPosition = work.insertClass(which, editor.cursorPosition)
+        else
+            addMember(parseInt(which))
+    }
+    function addMember(kind) {
+        const to = work.classHere(editor.cursorPosition)
+        if (!to) {
+            wrongThen(qsTr("There is no class with Q_OBJECT in this file."))
+            return
+        }
+        ask.ask({ title: [qsTr("New property for %1"), qsTr("New function for %1"), qsTr("New signal for %1")][kind].arg(to),
+                  text: "", button: qsTr("Add"), choice: kind === 0 ? qsTr("Pages may change it") : "",
+                  note: [qsTr("Its type and name, such as: int count = 3"), qsTr("As in C++, such as: int sum(int a, int b)"), qsTr("Its name and what it tells, such as: finished(const QString &result)")][kind],
+                  then: (written, set) => {
+                      const r = work.addMember(kind, written, set)
+                      if (!r.wrong)
+                          Qt.callLater(() => goTo(r.at))
+                      return r.wrong
+                  } })
     }
     function openTools() {
         if (side.visible) {
@@ -390,12 +418,15 @@ ApplicationWindow {
     Action { id: toLine; icon.name: "go-line"; text: qsTr("Go to Line…"); shortcut: "Ctrl+L"; enabled: !!work.current; onTriggered: window.askForLine() }
     Action { id: findOn; icon.name: "go-next"; text: qsTr("Find Next"); shortcut: StandardKey.FindNext; onTriggered: window.findNext(false) }
     Action { id: findBack; icon.name: "go-previous"; text: qsTr("Find Previous"); shortcut: StandardKey.FindPrevious; onTriggered: window.findNext(true) }
-    Action { id: complete; icon.name: "suggestions"; text: qsTr("Suggestions"); shortcut: Qt.platform.os === "osx" ? "Meta+Space" : "Ctrl+Space"; enabled: window.page; onTriggered: { editor.forceActiveFocus(); suggestions.suggest(true) } }
-    Action { id: insertOne; icon.name: "insert-object"; text: qsTr("Insert Component…"); shortcut: "Ctrl+Shift+I"; enabled: window.page; onTriggered: window.openTools() }
+    Action { id: complete; icon.name: "suggestions"; text: qsTr("Suggestions"); shortcut: Qt.platform.os === "osx" ? "Meta+Space" : "Ctrl+Space"; enabled: window.page || window.cpp; onTriggered: { editor.forceActiveFocus(); suggestions.suggest(true) } }
+    Action { id: insertOne; icon.name: "insert-object"; text: qsTr("Insert Component…"); shortcut: "Ctrl+Shift+I"; enabled: window.page || window.cpp; onTriggered: window.openTools() }
     Action { id: comment; icon.name: "comment"; text: qsTr("Comment"); shortcut: "Ctrl+/"; enabled: !!work.current; onTriggered: work.toggleComment(editor.selectionStart, editor.selectionEnd) }
+    Action { id: addProperty; icon.name: "add:0"; text: qsTr("Add Property…"); enabled: window.cpp; onTriggered: window.addMember(0) }
+    Action { id: addFunction; icon.name: "add:1"; text: qsTr("Add Function…"); enabled: window.cpp; onTriggered: window.addMember(1) }
+    Action { id: addSignal; icon.name: "add:2"; text: qsTr("Add Signal…"); enabled: window.cpp; onTriggered: window.addMember(2) }
     Action { id: other; icon.name: "go-other"; text: work.current?.name.includes(".h") ? qsTr("Go to Its .cpp") : qsTr("Go to Its .h"); shortcut: "F4"; enabled: window.cpp && work.hasOther(); onTriggered: work.openOther() }
     Action { id: newClass; icon.name: "class-new"; text: qsTr("New C++ Class…"); enabled: work.folder !== ""; onTriggered: starters.show("", true) }
-    Action { id: buildCpp; icon.name: "build"; text: qsTr("Build C++"); shortcut: "Ctrl+B"; enabled: work.cpp !== Workspace.NoCpp && !work.mobile; onTriggered: work.cpp === Workspace.AskCpp ? window.askToBuild() : work.buildCpp() }
+    Action { id: buildCpp; icon.name: "build"; text: qsTr("Build C++"); shortcut: "Ctrl+B"; enabled: work.cpp !== Workspace.NoCpp; onTriggered: work.cpp === Workspace.AskCpp ? window.askToBuild() : work.buildCpp() }
     Action { id: autoClose; icon.name: "auto-close"; text: qsTr("Close Brackets and Quotes"); checkable: true; checked: settings.autoClose; onToggled: settings.autoClose = checked }
     Action { id: autoTidy; icon.name: "tidy"; text: qsTr("Tidy Up Automatically"); checkable: true; checked: settings.autoTidy; onToggled: settings.autoTidy = checked }
     Action { id: larger; icon.name: "zoom-in"; text: qsTr("Larger Text"); shortcut: StandardKey.ZoomIn; onTriggered: settings.textSize = Math.min(settings.textSize + 1, 20) }
@@ -446,6 +477,9 @@ ApplicationWindow {
             title: qsTr("Code")
             MenuItem { action: complete }
             MenuItem { action: insertOne }
+            MenuItem { action: addProperty }
+            MenuItem { action: addFunction }
+            MenuItem { action: addSignal }
             MenuSeparator {}
             MenuItem { action: definition }
             MenuItem { action: other }
@@ -511,6 +545,7 @@ ApplicationWindow {
         Entry { action: larger }
         Entry { action: smaller }
         Entry { action: previewAgain }
+        Entry { action: buildCpp; visible: buildCpp.enabled }
         Entry { icon.name: messages.icon.name; tint: messages.checked ? Theme.accent : Theme.faint; text: messages.text; onTriggered: messages.checked = !messages.checked }
         Entry { action: manual }
     }
@@ -576,11 +611,10 @@ ApplicationWindow {
         }
         PlainMenu {
             id: into
-            visible: window.page
             icon.name: "wrap"
             title: window.spot.object ? qsTr("Put %1 into").arg(window.spot.object) : qsTr("Put into")
             touch: window.mobile
-            enabled: !!window.spot.object
+            enabled: window.page && !!window.spot.object // not visible: that would open it
             Repeater {
                 model: ["Item", "Rectangle", "Column", "Row", "ColumnLayout", "RowLayout", "Pane", "ScrollView"]
                 Entry { required property string modelData; touch: window.mobile; paths: Icons.paths[modelData]; tint: Icons.color(["Pane"].includes(modelData) ? "Panels and messages" : modelData === "Rectangle" ? "Shapes and pictures" : "Layout"); text: modelData; onTriggered: window.selectPart(work.wrap(window.spotAt, modelData)) }
@@ -590,8 +624,11 @@ ApplicationWindow {
         Entry { action: tidy; keys: work.keys(tidy.shortcut) }
         Entry { icon.name: renameIt.icon.name; text: qsTr("Rename “%1”…").arg(window.spot.word ?? ""); keys: work.keys(renameIt.shortcut); visible: !!window.spot.word; onTriggered: { editor.cursorPosition = window.spotAt; window.renameSpot() } }
         PlainMenu.Line {}
-        Entry { action: complete; keys: work.keys(complete.shortcut); visible: window.page }
+        Entry { action: complete; keys: work.keys(complete.shortcut); visible: window.page || window.cpp }
         Entry { action: insertOne; keys: work.keys(insertOne.shortcut); visible: window.page }
+        Entry { action: addProperty; visible: window.cpp }
+        Entry { action: addFunction; visible: window.cpp }
+        Entry { action: addSignal; visible: window.cpp }
         Entry { action: other; keys: work.keys(other.shortcut); visible: window.cpp }
         PlainMenu.Line {}
         Entry { action: find; keys: work.keys(find.shortcut) }
@@ -669,6 +706,7 @@ ApplicationWindow {
         id: starters
         work: work
         onCreated: if (window.page) window.preview(work.current)
+        onUsed: (name, position) => { editor.cursorPosition = work.insertClass(name, position) }
     }
     Drawer {
         id: drawer
@@ -744,7 +782,7 @@ ApplicationWindow {
                     visible: !side.visible
                     text: "+"
                     Accessible.name: insertOne.text
-                    enabled: window.page
+                    enabled: window.page || window.cpp
                     onClicked: window.openTools()
                 }
                 Row {
@@ -1022,7 +1060,8 @@ ApplicationWindow {
             // What's wrong, or that all is well
             Rectangle {
                 id: status
-                readonly property bool trouble: !work.problem && !!work.messages.trouble
+                readonly property bool building: work.cpp === Workspace.CppBuilding || work.cpp === Workspace.CppPreparing
+                readonly property bool trouble: !work.problem && !building && !!work.messages.trouble // it may be about what is being built
                 readonly property bool somewhere: work.problemLine > 0 || work.messages.troubleLine > 0
                 function go() {
                     const at = work.goToProblem()
@@ -1043,6 +1082,7 @@ ApplicationWindow {
                         : back.running ? qsTr("Your changes from last time are back, not saved yet: %1").arg(back.names)
                         : status.trouble ? qsTr("%1, line %2: %3").arg(work.messages.troubleName).arg(work.messages.troubleLine).arg(work.messages.trouble)
                         : work.cpp === Workspace.CppBuilding ? qsTr("Building the C++…")
+                        : work.cpp === Workspace.CppPreparing ? qsTr("Unpacking the compiler. This is only once…")
                         : work.hidden ? qsTr("%1 is in the preview, which is out of sight.").arg(work.previewed.split("/").pop())
                         : work.running && work.standIns ? qsTr("%1 is in the preview, with stand-ins for the C++. %2").arg(work.previewed.split("/").pop()).arg(work.cppMissing ? work.cppMissing + "." : "")
                         : work.running ? qsTr("%1 is in the preview and follows what you write.").arg(work.previewed.split("/").pop())
@@ -1095,6 +1135,7 @@ ApplicationWindow {
                 work: work
                 touch: window.mobile
                 onPicked: index => { window.insertTool(index); both.picked() }
+                onPickedOwn: does => { both.picked(); window.insertOwn(does) }
                 onMenu: (item, tool) => { toolMenu.tool = tool; toolMenu.popup(item, 24, item.height) }
             }
         }

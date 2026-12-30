@@ -35,6 +35,9 @@ Workspace::Workspace(QObject *parent)
       m_session(program())
 {
     connect(&m_native, &Native::stateChanged, this, &Workspace::lookAtCpp);
+    connect(&m_native, &Native::typesChanged, this, &Workspace::ownToolsChanged);
+    connect(this, &Workspace::currentChanged, this, &Workspace::ownToolsChanged);
+    connect(&m_hints, &Hints::ready, this, &Workspace::hintsReady);
     connect(&m_session, &Session::stateChanged, this, &Workspace::runningChanged);
     connect(&m_session, &Session::problemChanged, this, [this] { markProblem(); emit problemChanged(); });
     connect(&m_session, &Session::crashedAndBack, this, &Workspace::crashedAndBack);
@@ -158,6 +161,8 @@ QString Workspace::problem() const
     if (!m_problem.isEmpty())
         return m_problem;
     const Message m = compilerMistake();
+    if (m.text.isEmpty() && m_native.building() && !m_session.unreadable())
+        return {}; // a page may name what is just being built
     return m.text.isEmpty() ? m_session.problem() : m.text.section('\n', 0, 0);
 }
 
@@ -431,6 +436,8 @@ void Workspace::show(File *f)
     if (m_editor && f)
         inEditor(f->text());
     markProblem();
+    if (f && f->isCode())
+        m_hints.warm(f->path(), f->plain());
     emit currentChanged(f ? f->cursor : 0);
 }
 
@@ -489,6 +496,8 @@ void Workspace::preview(File *f, const QRect &geometry)
     if (m_previewed.isEmpty())
         return;
     emit previewedChanged();
+    if (!m_previewed.startsWith(m_folder + '/')) // a file left open from another folder: with what is beside it
+        setFolder(QFileInfo(m_previewed).path());
     if (m_native.building() && m_native.library().isEmpty()) {
         m_waiting = true;
         m_waitGeometry = geometry;
@@ -618,12 +627,23 @@ QString Workspace::componentText(const QString &path)
 
 QVariantMap Workspace::offers(int position, const QString &composing, bool asked)
 {
-    if (!m_current || !m_current->path().endsWith(".qml"))
+    if (!m_current || !(m_current->isCode() || m_current->path().endsWith(".qml")))
         return {};
     QString text = m_current->plain();
     if (position < 0 || position > text.size())
         return {};
     text.insert(position, composing);
+    static const char *kinds[] = {"property", "handler", "method", "type", "value", "id", "word", "module", "color"};
+    const auto answer = [&](int from, bool sure, bool open, const QList<Offer> &offers) {
+        QVariantList list;
+        for (const Offer &o : offers)
+            list << QVariantMap{{"name", o.name}, {"detail", o.detail}, {"kind", kinds[o.kind]}, {"insert", o.insert}, {"module", o.import}};
+        return QVariantMap{{"from", from}, {"sure", sure}, {"open", open}, {"list", list}, {"written", text.sliced(from, position + composing.size() - from)}};
+    };
+    if (m_current->isCode()) {
+        const Hints::Result r = m_hints.at(m_current->path(), text, position + int(composing.size()), asked);
+        return answer(r.from, r.sure, r.open, r.offers);
+    }
     const QDir dir = QFileInfo(m_current->path()).dir();
     QStringList components;
     for (const QString &n : std::as_const(m_names))
@@ -635,11 +655,7 @@ QVariantMap Workspace::offers(int position, const QString &composing, bool asked
             own.insert(c.qml, m_native.types().info(c));
     Completer completer(text, components, [&](const QString &n) { return componentText(dir.filePath(n + ".qml")); }, own);
     const Completer::Result r = completer.at(position + int(composing.size()), asked);
-    static const char *kinds[] = {"property", "handler", "method", "type", "value", "id", "word", "module", "color"};
-    QVariantList list;
-    for (const Offer &o : r.offers)
-        list << QVariantMap{{"name", o.name}, {"detail", o.detail}, {"kind", kinds[o.kind]}, {"insert", o.insert}, {"module", o.import}};
-    return {{"from", r.from}, {"sure", r.sure}, {"list", list}, {"written", text.sliced(r.from, position + composing.size() - r.from)}};
+    return answer(r.from, r.sure, false, r.offers);
 }
 
 int Workspace::take(int from, int to, const QVariantMap &offer)
@@ -661,7 +677,7 @@ int Workspace::take(int from, int to, const QVariantMap &offer)
     c.setPosition(to, QTextCursor::KeepAnchor);
     c.insertText(insert);
     const QString module = offer["module"].toString();
-    const int more = module.isEmpty() ? 0 : insertImports(m_current->text(), text, {module});
+    const int more = module.isEmpty() ? 0 : m_current->isCode() ? Edits::include(m_current->text(), Scan(text, Scan::Cpp), module) : insertImports(m_current->text(), text, {module});
     c.endEditBlock();
     return from + more + int(bar >= 0 ? bar : insert.size());
 }

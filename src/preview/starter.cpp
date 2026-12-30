@@ -4,6 +4,7 @@
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
 #include <QJniObject>
+#include <QTimer>
 #else
 #include <QProcess>
 #endif
@@ -34,8 +35,22 @@ void Starter::bringToFront()
                                        QNativeInterface::QAndroidApplication::context().object());
 }
 
+void Starter::lookWhy(int pid)
+{
+    // Android writes the reason down a moment later
+    for (int after : {300, 1000, 2500})
+        QTimer::singleShot(after, this, [this, pid] {
+            if (m_told == pid || !QJniObject::callStaticMethod<jboolean>("io/github/deveshrai/facet/ViewerActivity", "crashed", "(Landroid/content/Context;I)Z",
+                                                                         QNativeInterface::QAndroidApplication::context().object(), jint(pid)))
+                return;
+            m_told = pid;
+            emit ended(true);
+        });
+}
+
 #else
 
+void Starter::lookWhy(int) {}
 void Starter::bringToFront() {} // the viewer can do that itself
 
 void Starter::start(const QStringList &arguments)

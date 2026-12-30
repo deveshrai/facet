@@ -91,7 +91,7 @@ From now on there are two ways to see a change:
 | | Facet | Building |
 |---|---|---|
 | A color, a margin, a new row | shows as you type | takes a build, and begins at the start |
-| C++ | on a Mac, a moment after you type | can |
+| C++ | shows a moment after you type | can |
 | Icons, permissions, installing | can't | can |
 
 So the work goes back and forth: design in Facet, save, build now and then. Quarry and Qt Creator notice when a file was
@@ -103,9 +103,9 @@ its own storage, and Facet can't look into that.
 ## 3. A part in C++
 
 Say the tasks are to be kept by a class in C++, `TaskStore`, because later they'll come from a database. Then the QML would
-say `TaskStore { … }`. On a Mac, Facet can build that and show it. [Tutorial 8](8-with-cpp.md) is about how. On Android it has only a stand-in, with no tasks in it.
+say `TaskStore { … }`. Facet can build that and show it. [Tutorial 8](8-with-cpp.md) is about how.
 
-There's a way to see the page with any tasks you like, everywhere, and it makes for tidier apps anyway: **the page doesn't know where its data comes from.** Split
+There's a way to see the page with any tasks you like, and it makes for tidier apps anyway: **the page doesn't know where its data comes from.** Split
 `Main.qml` in two. `TasksPage.qml` is all that one can see. It's given the tasks and says what is wanted:
 
 <!-- folder -->

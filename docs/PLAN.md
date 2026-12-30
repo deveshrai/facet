@@ -42,8 +42,8 @@ looked at.
 
 - **The preview is another process.** QML that hangs or crashes then doesn't take the editor and your unsaved
   work with it.
-- **The viewer is for plain QML,** and for the C++ in the folder: on a Mac Facet builds that into a library, which the
-  viewer loads. Elsewhere it gets stand-ins made from the headers.
+- **The viewer is for plain QML,** and for the C++ in the folder: Facet builds that into a library, which the
+  viewer loads. Without a compiler it gets stand-ins made from the headers.
 - **Your app is for everything else.** It has its own types and data. It needs a debug build with
   `QT_QML_DEBUG`, which opens a port, so never in a release.
 - **Facet's interface is Qt Quick itself**, one layout that adapts from phone to desktop.
@@ -69,6 +69,8 @@ Measured on 27 December 2026, on a Mac with an M3.
 - **Android works too.** The preview ran in a second process, and Android put it beside the editor in a
   split screen by itself. Seen once, on an emulator; editing there hasn't been tried.
 
+- **A compiler on Android.** An app may start programs there only if they came with it as libraries, and may load libraries that it has
+  made itself. That's enough: clang and its linker for one kind of processor are one program.
 - **Completion without the language server.** That is a program of its own, needs a build folder to know
   much, and has to be packed specially for Android. Facet reads the text itself (`src/editor/scan.cpp`) and has a table of
   Qt's types (`src/editor/types.json`, made by `tools/make-types.py`). 3,000 lines take 1 ms.
@@ -96,7 +98,6 @@ files all along.
   the project has to be in a shared folder. An *Open in Facet* in Quarry is the goal.
 - **Modules.** A file that imports something the viewer doesn't have can't be shown. Which modules come with
   it decides the size of the download.
-- **C++ on Android.** Facet has no compiler there, and a phone's app may not start one. It may load a library, though. Quarry could build one from the folder and hand it over.
 - **iPhone and iPad.** Not planned yet. An app there can't start another process.
 - **The name.** Unrelated software is called Facet too, among them a well-known Rust library. No trademark
   search has been made; do one before a store listing or money.

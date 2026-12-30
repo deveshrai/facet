@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "members.h"
 #include "workspace.h"
 
 #include <QElapsedTimer>
@@ -13,6 +14,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -67,6 +69,26 @@ class tst_Cpp : public QObject
         QVERIFY2(at >= 0, qPrintable(what));
         work->replaceAt(int(at), int(at + what.size()), with);
     }
+    // As Qt hands over what an on-screen keyboard on Android writes: composed first, then for good, then the cursor
+    void putAsAndroid(const QString &t)
+    {
+        for (const QChar c : t) {
+            if (c == '\n'_L1 || c == '\b'_L1) {
+                put(QString(c), c == '\n'_L1);
+                continue;
+            }
+            const int at = qMin(text->property("selectionStart").toInt(), text->property("selectionEnd").toInt());
+            QInputMethodEvent composed(QString(c), {{QInputMethodEvent::Cursor, 1, 1}});
+            QCoreApplication::sendEvent(text, &composed);
+            QInputMethodEvent done;
+            done.setCommitString(QString(c));
+            QCoreApplication::sendEvent(text, &done);
+            const QTextBlock b = work->current()->text()->findBlock(at);
+            QInputMethodEvent cursor({}, {{QInputMethodEvent::Selection, at - b.position() + 1, 0}});
+            QCoreApplication::sendEvent(text, &cursor);
+            QTest::qWait(1);
+        }
+    }
     void put(const QString &t, bool byKeyboard = true) // or as a phone does
     {
         for (const QChar c : t) {
@@ -113,7 +135,32 @@ class tst_Cpp : public QObject
     }
     bool ready()
     {
-        return QTest::qWaitFor([this] { return work->cpp() == Workspace::CppReady && work->session()->state() == Session::Running; }, 60000) && work->problem().isEmpty();
+        QTest::qWait(200); // the editor's own pause
+        return QTest::qWaitFor([this] { return !work->native()->waiting() && work->cpp() == Workspace::CppReady && work->session()->state() == Session::Running; }, 60000) && work->problem().isEmpty();
+    }
+
+    QStringList offered(bool asked = false) // as soon as the compiler has answered
+    {
+        QSignalSpy spy(work, &Workspace::hintsReady);
+        QElapsedTimer t;
+        t.start();
+        QVariantMap o = work->offers(cursor(), {}, asked);
+        if (spy.wait(3000)) // not if it knows already
+            o = work->offers(cursor(), {}, asked);
+        qInfo().noquote() << now().sliced(qMax(0, cursor() - 14), 15).simplified() << t.elapsed() << "ms," << o["list"_L1].toList().size() << "offers";
+        QStringList r;
+        for (const QVariant &v : o["list"_L1].toList())
+            r << v.toMap()["name"_L1].toString();
+        last = o;
+        return r;
+    }
+    QVariantMap last;
+    QVariantMap offer(const QString &name) const
+    {
+        for (const QVariant &v : last["list"_L1].toList())
+            if (v.toMap()["name"_L1] == name)
+                return v.toMap();
+        return {};
     }
 
 private slots:
@@ -443,6 +490,26 @@ Item {
         QCOMPARE(read("app/data/new.txt"_L1), "new");
     }
 
+    // A file that was left open from another folder, as a draft can be, finds its classes
+    void aPageFromElsewhere()
+    {
+        if (!can)
+            QSKIP("no compiler");
+        write("one/Main.qml"_L1, "import QtQuick\nItem { property int n: Uno.sum(1, 2) }\n");
+        openFolder("one"_L1);
+        QCOMPARE(work->newClass("Uno"_L1, 0), QString());
+        work->openName("Main.qml"_L1);
+        File *page = work->current();
+        QVERIFY2(ready(), qPrintable(trouble()));
+        work->replaceAt(0, 0, " "_L1); // so that it stays open
+        openFolder("app"_L1);
+        work->show(page);
+        work->preview(page, {});
+        QCOMPARE(work->folder(), path("one"_L1));
+        QTRY_COMPARE_WITH_TIMEOUT(ask("n"_L1), QJsonValue(3), 20000);
+        work->close(page);
+    }
+
     // Someone else's project: it asks first. main.cpp and tests aren't built, SQL comes from the other Qt
     void aProject()
     {
@@ -541,6 +608,240 @@ Item {
         }
     }
 
+    // ---- suggestions in C++
+
+    void answers_data()
+    {
+        QTest::addColumn<QString>("line");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("insert");
+        QTest::addColumn<QString>("detail");
+        QTest::addRow("function") << "COMPLETION: start : [#void#]start(<#int seconds#>{#, <#bool now = true#>#})" << "start" << "start(|)" << "(int seconds, bool now = true)";
+        QTest::addRow("two") << "COMPLETION: sum : [#int#]sum(<#int a#>, <#int b#>)[# const#]" << "sum" << "sum(|)" << u"(int a, int b) \u2192 int"_s;
+        QTest::addRow("none") << "COMPLETION: size (InBase) : [#int#][#Base::#]size()[# const#]" << "size" << "size()" << u"() \u2192 int"_s;
+        QTest::addRow("only optional") << "COMPLETION: begin : [#void#]begin({#<#int at = 0#>#})" << "begin" << "begin(|)" << "(int at = 0)";
+        QTest::addRow("variable") << "COMPLETION: m_count : [#int#]m_count" << "m_count" << "m_count" << "int";
+        QTest::addRow("type") << "COMPLETION: QTimer : QTimer" << "QTimer" << "QTimer" << "";
+        QTest::addRow("template") << "COMPLETION: QList : QList<<#typename T#>>" << "QList" << "QList<|>" << "";
+        QTest::addRow("override") << "COMPLETION: Pattern : void paint(QPainter *painter) override" << "paint" << "void paint(QPainter *painter) override;" << "void paint(QPainter *painter) override";
+        QTest::addRow("call") << "OVERLOAD: [#void#]over(<#double#>, <#int b#>)" << "over(double, int b)" << "" << "void";
+        QTest::addRow("word") << "COMPLETION: return" << "return" << "return" << "";
+        QTest::addRow("hidden") << "COMPLETION: x (Hidden) : x" << "" << "" << "";
+        QTest::addRow("destructor") << "COMPLETION: ~A : [#void#]~A()" << "" << "" << "";
+        QTest::addRow("nonsense") << "COMPLETION: a : [#x<#" << "" << "" << "";
+    }
+    void answers()
+    {
+        QFETCH(QString, line);
+        QFETCH(QString, name);
+        QFETCH(QString, insert);
+        QFETCH(QString, detail);
+        Offer o;
+        const bool good = Hints::read(line, &o);
+        QCOMPARE(good, !name.isEmpty());
+        if (!good)
+            return;
+        QCOMPARE(o.name, name);
+        QCOMPARE(o.insert, insert);
+        QCOMPARE(o.detail, detail);
+        for (qsizetype i = 0; i < line.size(); ++i)
+            Hints::read(line.first(i), &o);
+    }
+
+    void suggestionsInCpp()
+    {
+        if (!can)
+            QSKIP("no compiler");
+        write("hints/Main.qml"_L1, "import QtQuick\nItem {}\n");
+        openFolder("hints"_L1);
+        QCOMPARE(work->newClass("Counter"_L1, 0), QString());
+        QCOMPARE(work->newClass("Ring"_L1, 3), QString());
+        work->openName("Counter.cpp"_L1);
+        text->forceActiveFocus();
+        const QString begin = shown();
+        const auto at = [&](const QString &code) { setText(begin + "\nvoid Counter::extra(int amount)\n{\n    const QString label = \"x\";\n    "_L1 + code + "\n}\n"_L1); };
+        at("m_timer.|"_L1);
+        QStringList o = offered();
+        QVERIFY2(o.contains("start"_L1) && o.contains("isActive"_L1) && !o.contains("deleteLater_"_L1), qPrintable(o.join(' '_L1)));
+        QVERIFY(last["open"_L1].toBool());
+        QCOMPARE(offer("isActive"_L1)["detail"_L1].toString(), u"() \u2192 bool"_s);
+        at("m_timer.setI|"_L1); // the same place, a letter further
+        o = offered();
+        QCOMPARE(o.value(0), "setInterval"_L1);
+        QCOMPARE(offer("setInterval"_L1)["insert"_L1].toString(), "setInterval(|)"_L1);
+        at("lab|"_L1);
+        QCOMPARE(offered().value(0), "label"_L1);
+        at("setSta|"_L1); // of this class, from the .h
+        QCOMPARE(offered().value(0), "setStatus"_L1);
+        at("label.tr|"_L1);
+        QVERIFY(offered().contains("trimmed"_L1));
+        at("setStatus(|)"_L1);
+        o = offered();
+        QVERIFY2(o.value(0) == "setStatus(const QString &status)"_L1, qPrintable(o.join(' '_L1)));
+        at("connect(&m_timer, &QTimer::|"_L1);
+        QVERIFY(offered().contains("timeout"_L1));
+        at("// m_timer.|"_L1);
+        QVERIFY(work->offers(cursor(), {}, false)["list"_L1].toList().isEmpty());
+        at("auto t = \"m_timer.|\";"_L1);
+        QVERIFY(work->offers(cursor(), {}, false)["list"_L1].toList().isEmpty());
+        // A class of Qt that isn't included yet
+        at("QElapsedT|"_L1);
+        QVERIFY(offered().contains("QElapsedTimer"_L1));
+        QCOMPARE(offer("QElapsedTimer"_L1)["module"_L1].toString(), "QElapsedTimer"_L1);
+        const int to = cursor();
+        text->setProperty("cursorPosition", work->take(last["from"_L1].toInt(), to, offer("QElapsedTimer"_L1)));
+        QVERIFY2(shown().contains("#include \"Counter.h\"\n\n#include <QElapsedTimer>\n"_L1), qPrintable(shown().left(200)));
+        QVERIFY(now().contains("    QElapsedTimer|\n"_L1));
+        // #include
+        setText("#include <QTim|"_L1);
+        o.clear();
+        for (const QVariant &v : work->offers(cursor(), {}, false)["list"_L1].toList())
+            o << v.toMap()["insert"_L1].toString();
+        QVERIFY2(o.contains("QTimer>"_L1), qPrintable(o.join(' '_L1)));
+        setText("#include \"|"_L1);
+        o.clear();
+        for (const QVariant &v : work->offers(cursor(), {}, false)["list"_L1].toList())
+            o << v.toMap()["insert"_L1].toString();
+        QCOMPARE(o, QStringList({"Ring.h\""_L1, "Counter.h\""_L1}));
+        // In a class
+        work->openName("Ring.h"_L1);
+        replace("    void paint(QPainter *painter) override;"_L1, "    "_L1);
+        text->setProperty("cursorPosition", int(shown().indexOf("setColor(const QColor &color);\n\n    "_L1) + 36));
+        put("pain"_L1);
+        o = offered();
+        QVERIFY2(offer("paint"_L1)["insert"_L1].toString().contains("QPainter *painter) override;"_L1), qPrintable(now() + o.join(' '_L1)));
+        for (int i = 0; i < 4; ++i)
+            QTest::keyClick(window, Qt::Key_Backspace);
+        put("Q_PR"_L1);
+        QCOMPARE(offered().value(0), "Q_PROPERTY"_L1);
+        // By the keyboard, from end to end
+        work->openName("Counter.cpp"_L1);
+        text->forceActiveFocus();
+        at("|"_L1);
+        put("m_timer.isAc"_L1);
+        QObject *list = window->findChild<QObject *>("suggestions"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(list->property("visible").toBool() && list->property("offers").toList().value(0).toMap()["name"_L1] == "isActive"_L1, 8000);
+        picture("cpp-hints"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY2(now().contains("    m_timer.isActive()|\n"_L1), qPrintable(now()));
+    }
+
+    // ---- into a page, and into a class
+
+    void members_data()
+    {
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<QString>("written");
+        QTest::addColumn<QString>("what"); // or what's wrong with it
+        QTest::addRow("property") << 0 << "int count" << "int|count||";
+        QTest::addRow("value") << 0 << "QString name = \"Ada\";" << "QString|name||\"Ada\"";
+        QTest::addRow("braces") << 0 << "double level{0.5}" << "double|level||0.5";
+        QTest::addRow("pointer") << 0 << "QObject *target" << "QObject *|target||";
+        QTest::addRow("template") << 0 << "QMap<QString, int> marks" << "QMap<QString, int>|marks||";
+        QTest::addRow("only a name") << 0 << "count" << "";
+        QTest::addRow("function") << 1 << "int sum(int a, int b = 2) const;" << "int|sum|(int a, int b = 2)|";
+        QTest::addRow("no type") << 1 << "start" << "void|start|()|";
+        QTest::addRow("invokable") << 1 << "Q_INVOKABLE QList<int> all()" << "QList<int>|all|()|";
+        QTest::addRow("signal") << 2 << "void done(const QString &result)" << "void|done|(const QString &result)|";
+        QTest::addRow("no signal") << 2 << "done(" << "";
+        QTest::addRow("capital") << 1 << "void Start()" << "";
+        QTest::addRow("nonsense") << 1 << "}; int x" << "";
+    }
+    void members()
+    {
+        QFETCH(int, kind);
+        QFETCH(QString, written);
+        QFETCH(QString, what);
+        const Members::Member m = Members::read(Members::Kind(kind), written);
+        QCOMPARE(m.wrong.isEmpty(), !what.isEmpty());
+        if (!what.isEmpty())
+            QCOMPARE(QStringList({m.type, m.name, m.arguments, m.value}).join('|'_L1), what);
+    }
+
+    void addingToAClass()
+    {
+        QTextDocument h, c;
+        h.setPlainText("#pragma once\n\n#include <QObject>\n\nclass A : public QObject\n{\n    Q_OBJECT\n    QML_ELEMENT\n    Q_PROPERTY(int b READ b CONSTANT) // yes\n\npublic:\n    using QObject::QObject;\n    int b() const { return 1; }\n\nprivate:\n    int m_x = 0;\n};\n"_L1);
+        c.setPlainText("#include \"a.h\"\n"_L1);
+        const auto add = [&](int kind, const QString &t, bool set = true) { return Members::add(&h, &c, "A"_L1, Members::read(Members::Kind(kind), t), set, {"QColor"_L1, "QObject"_L1}); };
+        add(0, "QColor ink"_L1);
+        QCOMPARE(h.toPlainText(), "#pragma once\n\n#include <QObject>\n#include <QColor>\n\nclass A : public QObject\n{\n    Q_OBJECT\n    QML_ELEMENT\n    Q_PROPERTY(int b READ b CONSTANT) // yes\n    Q_PROPERTY(QColor ink READ ink WRITE setInk NOTIFY inkChanged)\n\npublic:\n    using QObject::QObject;\n    int b() const { return 1; }\n"
+                                  "    QColor ink() const { return m_ink; }\n    void setInk(const QColor &ink);\n\nsignals:\n    void inkChanged();\n\nprivate:\n    int m_x = 0;\n    QColor m_ink;\n};\n"_L1);
+        QCOMPARE(c.toPlainText(), "#include \"a.h\"\n\nvoid A::setInk(const QColor &ink)\n{\n    if (m_ink == ink)\n        return;\n    m_ink = ink;\n    emit inkChanged();\n}\n"_L1);
+        h.undo(); // all at once
+        QVERIFY(!h.toPlainText().contains("ink"_L1));
+        h.redo();
+        const Members::Place p = add(1, "int sum(int a, int b = 2) const"_L1);
+        QVERIFY(p.inCode && c.toPlainText().endsWith("\n\nint A::sum(int a, int b) const\n{\n    \n    return {};\n}\n"_L1));
+        QCOMPARE(c.toPlainText().sliced(p.at, 5), "\n    "_L1);
+        QVERIFY(h.toPlainText().contains("setInk(const QColor &ink);\n    Q_INVOKABLE int sum(int a, int b = 2) const;\n\nsignals:"_L1));
+        add(2, "done()"_L1);
+        QVERIFY(h.toPlainText().contains("    void inkChanged();\n    void done();\n\nprivate:"_L1));
+        // A class with nothing in it, and no .cpp
+        h.setPlainText("class B : public QObject\n{\n    Q_OBJECT\n};\n"_L1);
+        Members::add(&h, nullptr, "B"_L1, Members::read(Members::Property, "bool on"_L1), false, {});
+        QCOMPARE(h.toPlainText(), "class B : public QObject\n{\n    Q_OBJECT\n    Q_PROPERTY(bool on READ on NOTIFY onChanged)\n\npublic:\n    bool on() const { return m_on; }\n\nsignals:\n    void onChanged();\n\nprivate:\n    void setOn(bool on)\n    {\n        if (m_on == on)\n            return;\n        m_on = on;\n        emit onChanged();\n    }\n    bool m_on = false;\n};\n"_L1);
+    }
+
+    // From the toolbox: a class is begun and used in the page, and gets something new. All of it has to build
+    void insertedFromTheToolbox()
+    {
+        if (!can)
+            QSKIP("no compiler");
+        write("tools/Main.qml"_L1, "import QtQuick\n\nItem {\n    width: 300; height: 500\n}\n");
+        openFolder("tools"_L1);
+        text->setProperty("cursorPosition", int(shown().indexOf("500"_L1) + 3));
+        const auto entry = [&](const QString &does) {
+            for (const QVariant &v : work->ownTools())
+                if (v.toMap()["does"_L1] == does)
+                    return true;
+            return false;
+        };
+        QVERIFY(entry("new:0"_L1) && entry("new:3"_L1) && !entry("add:0"_L1));
+        const char *names[] = {"Shop", "Order", "Basket", "Meter"};
+        for (int i = 0; i < 4; ++i) {
+            QVERIFY(QMetaObject::invokeMethod(window, "insertOwn", Q_ARG(QVariant, "new:"_L1 + QString::number(i))));
+            QTest::qWait(300);
+            if (i == 2)
+                picture("cpp-insert"_L1);
+            put(QString::fromLatin1(names[i]));
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY2(shown().contains(QString::fromLatin1(names[i]) + (i ? " {"_L1 : ".status"_L1)), qPrintable(shown()));
+            QCOMPARE(work->current()->name(), "Main.qml"_L1); // it stays with the page
+        }
+        QTest::qWait(1000);
+        QVERIFY2(ready(), qPrintable(trouble() + shown()));
+        QCOMPARE(ask("basket.count + order.value + meter.width"_L1), QJsonValue(123));
+        QVERIFY(entry("use:Basket"_L1));
+        text->setProperty("cursorPosition", int(shown().size()));
+        QVERIFY(QMetaObject::invokeMethod(window, "insertOwn", Q_ARG(QVariant, "use:Order"_L1)));
+        QTRY_VERIFY(shown().contains("id: order2"_L1));
+        // Into each of the classes
+        for (const char *n : names) {
+            work->openName(QString::fromLatin1(n) + ".h"_L1);
+            QVERIFY(entry("add:0"_L1) && !entry("new:0"_L1));
+            QCOMPARE(work->classHere(0), QString::fromLatin1(n));
+            for (const auto &[kind, what] : {std::pair(0, "int extra = 5"_L1), std::pair(0, "QStringList names"_L1), std::pair(0, "QVariantMap more"_L1), std::pair(1, "QString hello(const QString &who, int times = 1) const"_L1), std::pair(1, "void nothing()"_L1), std::pair(2, "called(const QString &by)"_L1)}) {
+                const QVariantMap r = work->addMember(kind, what, true);
+                QVERIFY2(r["wrong"_L1].toString().isEmpty(), qPrintable(r["wrong"_L1].toString()));
+            }
+            QVERIFY(!work->addMember(0, "int extra"_L1, true)["wrong"_L1].toString().isEmpty());
+        }
+        QTest::qWait(1000);
+        QVERIFY2(ready(), qPrintable(trouble()));
+        QCOMPARE(ask("order.extra = 7; Shop.names = [\"a\", \"b\"]; [order.extra, basket.extra, meter.hello(\"x\"), Shop.names.length].join()"_L1), QJsonValue("7,5,,2"_L1));
+        // Asked for by hand
+        work->openName("Shop.cpp"_L1);
+        QVERIFY(QMetaObject::invokeMethod(window, "addMember", Q_ARG(QVariant, 1)));
+        QTest::qWait(300);
+        put("int twice(int a)"_L1);
+        picture("cpp-add"_L1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(work->current()->name(), "Shop.cpp"_L1);
+        QTRY_VERIFY2(now().contains("int Shop::twice(int a)\n{\n    |\n    return {};"_L1), qPrintable(now().right(300)));
+        QVERIFY(work->saveAll());
+    }
+
     // As on Android, and on a Mac without Qt
     void withoutACompiler()
     {
@@ -603,14 +904,16 @@ Item {
         work->openName("Main.qml"_L1);
         text->forceActiveFocus();
         QVERIFY2(text->hasActiveFocus(), window->activeFocusItem() ? window->activeFocusItem()->metaObject()->className() : "nothing");
-        for (const bool keyboard : {true, false}) {
+        for (const int how : {0, 1, 2}) {
             const qsizetype a = before.indexOf('<'_L1), b = before.indexOf('>'_L1);
             setText(a < 0 ? before : QString(before).remove('<'_L1).remove('>'_L1));
             if (a >= 0)
                 QMetaObject::invokeMethod(text, "select", Q_ARG(int, int(a)), Q_ARG(int, int(b - 1)));
             const QString was = shown();
-            put(typed, keyboard);
-            QCOMPARE(now(), after);
+            how == 2 ? putAsAndroid(typed) : put(typed, how == 0);
+            QCOMPARE(how == 2 ? now().remove('|'_L1).remove('<'_L1).remove('>'_L1) : now(), how == 2 ? QString(after).remove('|'_L1).remove('<'_L1).remove('>'_L1) : after);
+            if (how == 2 && after.contains('|'_L1))
+                QCOMPARE(now(), after);
             const QString then = shown();
             if (then == was)
                 continue;
@@ -671,6 +974,9 @@ Item {
         // The bracket that closes
         setText("Item {\n    x: 1\n        |"_L1);
         put("}"_L1);
+        QCOMPARE(now(), "Item {\n    x: 1\n}|"_L1);
+        setText("Item {\n    x: 1\n        |"_L1);
+        putAsAndroid("}"_L1);
         QCOMPARE(now(), "Item {\n    x: 1\n}|"_L1);
         // What is pasted
         setText("Row {\nText {\n  text: 1\n}\n}"_L1);

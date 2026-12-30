@@ -77,6 +77,9 @@ private slots:
     {
         QVERIFY(work->current()); // the sample
         QVERIFY(!work->running());
+        for (QObject *o : window->findChildren<QObject *>()) // nor does a menu open
+            if (o->inherits("QQuickPopup"))
+                QVERIFY2(!o->property("visible").toBool(), qPrintable(o->objectName() + o->property("title").toString()));
     }
 
     void phone()

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Facet VERSION 0.5.0 LANGUAGES CXX)
+project(Facet VERSION 0.6.0 LANGUAGES CXX)
 # What Android compares to tell a newer version.
 math(EXPR FACET_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 
@@ -44,7 +44,9 @@ qt_add_qml_module(editor
         src/editor/edits.cpp src/editor/edits.h
         src/editor/exporter.cpp src/editor/exporter.h
         src/editor/file.cpp src/editor/file.h
+        src/editor/hints.cpp src/editor/hints.h
         src/editor/highlighter.cpp src/editor/highlighter.h
+        src/editor/members.cpp src/editor/members.h
         src/editor/messages.cpp src/editor/messages.h
         src/editor/native.cpp src/editor/native.h
         src/editor/scan.cpp src/editor/scan.h
@@ -78,6 +80,7 @@ set_target_properties(facet PROPERTIES
     QT_ANDROID_PACKAGE_NAME io.github.deveshrai.facet
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_APP_NAME Facet
+    QT_ANDROID_LEGACY_PACKAGING TRUE # the libraries are unpacked on the device: the compiler among them is a program
     QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
     QT_ANDROID_VERSION_CODE ${FACET_VERSION_CODE}
 )

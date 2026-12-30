@@ -209,10 +209,11 @@ public:
     {
         connect(&m_control, &QLocalSocket::readyRead, this, &Viewer::listen);
         // Without an editor there is nothing to show.
-        connect(&m_control, &QLocalSocket::disconnected, qApp, &QCoreApplication::quit);
-        connect(&m_control, &QLocalSocket::errorOccurred, qApp, &QCoreApplication::quit);
+        // Not at once: before the program runs, quit() does nothing.
+        connect(&m_control, &QLocalSocket::disconnected, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+        connect(&m_control, &QLocalSocket::errorOccurred, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
         m_control.connectToServer(control);
-        tell({{"is"_L1, "here"_L1}});
+        tell({{"is"_L1, "here"_L1}, {"pid"_L1, double(QCoreApplication::applicationPid())}});
         m_control.waitForBytesWritten(1000);
         if (m_control.waitForReadyRead(1000)) // how it should look, and where it was
             listen();
@@ -237,7 +238,8 @@ public:
                 m_pass.start();
         };
         m_ears.listen();
-        load();
+        if (m_control.state() != QLocalSocket::UnconnectedState) // Android can bring the window back without the editor
+            load();
         if (m_app)
             State::restore(m_app->root, m_app->singletons, m_saved);
         qApp->installEventFilter(this);

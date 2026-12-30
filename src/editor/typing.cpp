@@ -3,6 +3,7 @@
 // at the events and not at the keys in QML, because on-screen keyboards send no keys for these.
 #include "workspace.h"
 
+#include <QCoreApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QTextBlock>
@@ -39,11 +40,38 @@ bool Workspace::eventFilter(QObject *o, QEvent *e)
         }
     } else if (e->type() == QEvent::InputMethod) {
         const auto *i = static_cast<QInputMethodEvent *>(e);
-        if (!i->preeditString().isEmpty() || !o->property("preeditText").toString().isEmpty())
+        // Then Android sets the cursor once more, to where it would be without what is done here
+        if (std::exchange(m_leaveCursor, false) && i->commitString().isEmpty() && i->preeditString().isEmpty() && i->replacementLength() == 0
+            && std::any_of(i->attributes().cbegin(), i->attributes().cend(), [](const QInputMethodEvent::Attribute &a) { return a.type == QInputMethodEvent::Selection; }))
+            return true;
+        const QString composing = o->property("preeditText").toString();
+        if (i->preeditString().size() == 1 && composing.isEmpty() && m_autoClose) {
+            // On Android each character is composed first and handed over right after that. What is
+            // selected goes with the first of the two, so it's kept for the second.
+            const int from = o->property("selectionStart").toInt(), to = o->property("selectionEnd").toInt();
+            m_wrapped = to > from && !otherOf(i->preeditString()[0]).isNull() ? m_current->plain().sliced(from, to - from) : QString();
+        }
+        if (!i->preeditString().isEmpty() || (!composing.isEmpty() && composing != i->commitString()))
             return false; // a word is being composed
-        if (i->commitString().size() == 1 && i->replacementLength() == 0)
-            mine = type(i->commitString()[0]);
-        else if (i->commitString().isEmpty() && i->replacementLength() == 1 && i->replacementStart() == -1)
+        if (i->commitString().size() == 1 && i->replacementLength() == 0) {
+            const QChar c = i->commitString()[0];
+            const QString wrapped = std::exchange(m_wrapped, {});
+            if (!composing.isEmpty() && (!otherOf(c).isNull() || u"})]"_s.contains(c))) {
+                QInputMethodEvent nothing; // it isn't composed any more
+                QCoreApplication::sendEvent(o, &nothing);
+            }
+            if (!wrapped.isEmpty() && !otherOf(c).isNull()) {
+                QTextCursor t(m_current->text());
+                t.setPosition(o->property("cursorPosition").toInt());
+                t.insertText(c + wrapped + otherOf(c));
+                mine = true;
+            } else {
+                mine = type(c);
+                if (!mine && !composing.isEmpty() && o->property("preeditText").toString().isEmpty())
+                    return false; // the event brings the character by itself
+            }
+            m_leaveCursor = mine && !composing.isEmpty();
+        } else if (i->commitString().isEmpty() && i->replacementLength() == 1 && i->replacementStart() == -1)
             mine = rubOut();
     }
     if (mine) {

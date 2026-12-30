@@ -700,6 +700,7 @@ private slots:
         QVERIFY(icons);
         const QVariantMap paths = icons->property("paths").value<QJSValue>().toVariant().toMap();
         QSet<QString> seen;
+        seen << "== C++"_L1; // the group of ownTools()
         for (const QVariant &v : work->toolbox()) {
             const QVariantMap t = v.toMap();
             for (const QString &name : {t["name"_L1].toString(), "== "_L1 + t["group"_L1].toString()}) {

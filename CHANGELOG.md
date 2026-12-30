@@ -1,5 +1,26 @@
 # Facet's changes
 
+## 0.6.0
+
+**C++ on Android, too**
+- The compiler is part of the app now. Classes are built on the phone or tablet as you write, and the preview runs them, as on a Mac. Nothing to install, and no export needed to try something.
+- `QtQuick.LocalStorage` works on Android: the SQL driver was missing.
+
+**Suggestions in C++**
+- They come from the compiler: members of Qt's classes and yours, what a function takes, functions to override, headers. A class of Qt that isn't included yet brings its `#include`.
+
+**From the page into C++ and back**
+- *Components* has a group *C++*. It makes a new class and writes a first use of it into the page, or puts in one you have.
+- In a class, *Add Property*, *Add Function* and *Add Signal* write all that belongs to one, in the `.h` and the `.cpp`.
+
+**Repaired**
+- *Close Brackets and Quotes* didn't work with on-screen keyboards on Android.
+- A crash of the preview is noticed on Android as well, and it comes back.
+- A page left open from another folder finds the classes beside it.
+- In 0.5.0 the menu *Put into* could lie open over the file list when Facet started.
+- On Android, the preview could come back alone after an update of Facet, and say that something can't be shown.
+
+
 ## 0.5.0
 
 **C++ behind the pages**

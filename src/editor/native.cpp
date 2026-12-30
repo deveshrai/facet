@@ -14,8 +14,11 @@
 #include <QThread>
 #include <QVersionNumber>
 
-#ifndef Q_OS_ANDROID
+#include <QDataStream>
 #include <QProcess>
+#ifdef Q_OS_ANDROID
+#include <QCoreApplication>
+#include <QJniObject>
 #endif
 
 using namespace Qt::StringLiterals;
@@ -31,7 +34,12 @@ Native::Native(Open open, QObject *parent) : QObject(parent), m_open(std::move(o
     connect(&m_pause, &QTimer::timeout, this, &Native::build);
 }
 
-Native::~Native() { stop(); }
+Native::~Native()
+{
+    stop();
+    if (m_unpacking)
+        m_unpacking->wait();
+}
 
 void Native::setFolder(const QString &folder, const QStringList &files)
 {
@@ -283,16 +291,94 @@ Message Native::mistake() const
     return {};
 }
 
-#ifdef Q_OS_ANDROID
+const Native::Kit &Native::kit()
+{
+    if (!m_looked) {
+        m_kit = findKit();
+        m_missing = m_kit.missing;
+        m_looked = true;
+        m_headers.clear();
+    }
+    return m_kit;
+}
+
+#if defined(Q_OS_ANDROID)
+// The compiler and Qt's tools are among the app's libraries, because Android starts programs only from there. What they
+// read, the headers and the like, is in one file, made by tools/make-kit.py, and is unpacked into the app's own folder.
+static QString kitFolder() { return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/cpp"_L1; }
+static QByteArray kitVersion()
+{
+    QFile f(u"assets:/cpp.version"_s);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+}
+
+bool Native::unpackKit()
+{
+    const QString to = kitFolder();
+    QDir(to).removeRecursively();
+    QFile f(u"assets:/cpp.kit"_s);
+    if (!QDir().mkpath(to) || !f.open(QIODevice::ReadOnly))
+        return false;
+    QDataStream in(&f); // parts: how long, and a compressed list of names and contents
+    QString made;
+    while (!in.atEnd()) {
+        QByteArray part;
+        in >> part;
+        part = qUncompress(part);
+        QDataStream files(part);
+        while (!files.atEnd() && files.status() == QDataStream::Ok) {
+            QByteArray name, text;
+            files >> name >> text;
+            const QString path = to + '/'_L1 + QString::fromUtf8(name), folder = path.section('/'_L1, 0, -2);
+            if (folder != made)
+                QDir().mkpath(made = folder);
+            QFile o(path);
+            if (!o.open(QIODevice::WriteOnly) || o.write(text) != text.size())
+                return false;
+        }
+        if (part.isEmpty() || files.status() != QDataStream::Ok)
+            return false;
+    }
+    QFile v(to + "/version"_L1);
+    return v.open(QIODevice::WriteOnly) && v.write(kitVersion()) > 0;
+}
+
 Native::Kit Native::findKit()
 {
     Kit k;
-    k.missing = tr("There is no compiler on this device");
+    const QJniObject info = QJniObject(QNativeInterface::QAndroidApplication::context()).callObjectMethod("getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;");
+    const QString app = info.getObjectField<jstring>("nativeLibraryDir").toString(), to = kitFolder();
+    const QString clang = app + "/libfacet_clang.so"_L1;
+    if (qEnvironmentVariableIntValue("FACET_NO_COMPILER") || !QFileInfo(clang).isExecutable() || kitVersion().isEmpty()) {
+        k.missing = tr("There is no compiler in this version of Facet");
+        return k;
+    }
+    QFile v(to + "/version"_L1);
+    if (!v.open(QIODevice::ReadOnly) || v.readAll() != kitVersion()) {
+        k.unpack = true;
+        return k;
+    }
+    // The one program is clang or the linker, by the name it's started with. The app's folder has another name after each update
+    QDir().mkpath(to + "/bin"_L1);
+    for (const auto &n : {"clang++"_L1, "ld.lld"_L1})
+        if (const QString l = to + "/bin/"_L1 + n; QFile::symLinkTarget(l) != clang) {
+            QFile::remove(l);
+            QFile::link(clang, l);
+        }
+    k.compiler = to + "/bin/clang++"_L1;
+    k.moc = app + "/libfacet_moc.so"_L1;
+    k.registrar = app + "/libfacet_qmltyperegistrar.so"_L1;
+    k.libs = app;
+    k.headers = to + "/qt/include"_L1;
+    k.metatypes = to + "/qt/metatypes"_L1;
+    k.flags = {u"--target=aarch64-linux-android28"_s, "--sysroot="_L1 + to + "/sysroot"_L1, u"-resource-dir"_s, to + "/clang"_L1};
+    k.link = {u"-shared"_s, "--ld-path="_L1 + to + "/bin/ld.lld"_L1, u"-Wl,-z,max-page-size=16384"_s, u"-Wl,--no-undefined"_s, u"-Wl,--build-id=none"_s, u"-nodefaultlibs"_s,
+              app + "/libc++_shared.so"_L1, to + "/clang/lib/builtins.a"_L1, to + "/clang/lib/unwind.a"_L1, u"-lc"_s, u"-lm"_s, u"-ldl"_s, u"-llog"_s};
+    k.environment = {"LD_LIBRARY_PATH="_L1 + app};
     return k;
 }
-void Native::compile(const QStringList &, const QStringList &) {}
-void Native::stop() {}
 #else
+bool Native::unpackKit() { return false; }
 
 Native::Kit Native::findKit()
 {
@@ -341,6 +427,11 @@ Native::Kit Native::findKit()
     const bool xcode = select.waitForFinished(3000) && select.exitCode() == 0 && QFileInfo(QString::fromUtf8(select.readAllStandardOutput()).trimmed()).isDir();
     if (xcode)
         k.compiler = u"/usr/bin/clang++"_s;
+    k.frameworks = true;
+    k.moc = k.tools + "/moc"_L1;
+    k.registrar = k.tools + "/qmltyperegistrar"_L1;
+    k.flags = {u"-arch"_s, QSysInfo::buildCpuArchitecture() == "x86_64"_L1 ? u"x86_64"_s : u"arm64"_s, u"-mmacosx-version-min=14.4"_s};
+    k.link = {u"-dynamiclib"_s, "-Wl,-rpath,"_L1 + k.libs};
     if (k.libs.isEmpty() && !xcode)
         k.missing = tr("Building C++ needs Qt %1 and Apple's command line tools").arg(mine.toString());
     else if (k.libs.isEmpty())
@@ -352,6 +443,8 @@ Native::Kit Native::findKit()
 #endif
     return k;
 }
+
+#endif // Android
 
 void Native::stop()
 {
@@ -376,51 +469,133 @@ static bool put(const QString &path, const QByteArray &text)
     return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
 }
 
-void Native::compile(const QStringList &sources, const QStringList &headers)
+QString Native::place() const
 {
-    m_place = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/cpp/"_L1 + QString::fromLatin1(hash(m_folder.toUtf8()));
-    for (const auto &d : {"/src"_L1, "/gen"_L1, "/obj"_L1, "/lib"_L1})
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/cpp/"_L1 + QString::fromLatin1(hash(m_folder.toUtf8()));
+}
+
+bool Native::lay(const QStringList &files, QStringList *search, QStringList *libraries, QStringList *modules)
+{
+    m_place = place();
+    for (const auto &d : {"/src"_L1, "/gen"_L1, "/obj"_L1, "/lib"_L1, "/tmp"_L1})
         QDir().mkpath(m_place + d);
     // Copies, because what isn't saved yet counts too
-    QStringList files = sources + headers, far, dirs;
-    for (const QString &f : std::as_const(files)) {
+    QStringList far, dirs;
+    for (const QString &f : files) {
         const Source &s = source(f);
-        if (!put(shadow(f), s.text)) {
-            fail(tr("Can't write into %1").arg(m_place));
-            return;
-        }
+        if (!put(shadow(f), s.text))
+            return false;
         far += s.file.far;
         if (isHeader(f)) // <Name.h>, also from the folders above it
             for (QString d = QFileInfo(f).path(); d.startsWith(m_folder); d = QFileInfo(d).path())
                 if (!dirs.contains(d))
                     dirs << d;
     }
-    QStringList modules{u"Core"_s, u"Gui"_s, u"Qml"_s, u"Quick"_s, u"Network"_s};
+    *modules = {u"Core"_s, u"Gui"_s, u"Qml"_s, u"Quick"_s, u"Network"_s};
     for (const QString &m : Native::modules(far))
-        if (!modules.contains(m))
-            modules << m;
-
-    QStringList search{"-F"_L1 + m_kit.libs, "-I"_L1 + m_kit.headers, "-I"_L1 + m_kit.headers + "/QtQmlIntegration"_L1}, frameworks{"-F"_L1 + m_kit.libs};
-    for (const QString &m : std::as_const(modules)) {
-        const QString f = m_kit.libs + "/Qt"_L1 + m + ".framework"_L1;
-        if (!QFileInfo::exists(f + "/Headers"_L1))
+        if (!modules->contains(m))
+            *modules << m;
+    if (m_kit.frameworks) {
+        *search << "-F"_L1 + m_kit.libs;
+        *libraries << "-F"_L1 + m_kit.libs;
+    }
+    *search << "-I"_L1 + m_kit.headers << "-I"_L1 + m_kit.headers + "/QtQmlIntegration"_L1;
+    for (const QString &m : std::as_const(*modules)) {
+        const QString headers = m_kit.frameworks ? m_kit.libs + "/Qt"_L1 + m + ".framework/Headers"_L1 : m_kit.headers + "/Qt"_L1 + m;
+        const QString library = m_kit.libs + "/libQt6"_L1 + m + "_arm64-v8a.so"_L1;
+        if (!QFileInfo::exists(headers) || (!m_kit.frameworks && !QFileInfo::exists(library)))
             continue; // the compiler tells which file isn't there
-        search << "-I"_L1 + f + "/Headers"_L1;
+        *search << "-I"_L1 + headers;
         // <rhi/qrhi.h>, which Qt promises little about, but people use
-        for (const QString &v : QDir(f + "/Headers"_L1).entryList({"6.*"_L1}, QDir::Dirs))
-            search << "-I"_L1 + f + "/Headers/"_L1 + v << "-I"_L1 + f + "/Headers/"_L1 + v + "/Qt"_L1 + m;
-        frameworks << u"-framework"_s << "Qt"_L1 + m;
+        for (const QString &v : QDir(headers).entryList({"6.*"_L1}, QDir::Dirs))
+            *search << "-I"_L1 + headers + '/'_L1 + v << "-I"_L1 + headers + '/'_L1 + v + "/Qt"_L1 + m;
+        if (m_kit.frameworks)
+            *libraries << u"-framework"_s << "Qt"_L1 + m;
+        else
+            *libraries << library;
     }
     for (const QString &d : std::as_const(dirs))
-        search << "-I"_L1 + shadow(d);
+        *search << "-I"_L1 + shadow(d);
     for (const QString &d : std::as_const(dirs)) // for what isn't C++
-        search << "-I"_L1 + d;
-    search << "-I"_L1 + m_place + "/gen"_L1;
-    const QString arch = QSysInfo::buildCpuArchitecture() == "x86_64"_L1 ? u"x86_64"_s : u"arm64"_s;
-    const QStringList target{u"-arch"_s, arch, u"-mmacosx-version-min=14.4"_s};
-    const QStringList flags = target + QStringList{u"-std=c++20"_s, u"-fPIC"_s, u"-O0"_s, u"-Wall"_s, u"-Wextra"_s, u"-fno-color-diagnostics"_s, u"-fno-caret-diagnostics"_s, u"-ferror-limit=30"_s,
-        u"-DQT_MESSAGELOGCONTEXT"_s, "-fmacro-prefix-map="_L1 + m_place + "/src/="_L1 + m_folder + '/'_L1} + search;
-    const QByteArray base = (flags + frameworks + QStringList{m_kit.tools}).join('\n'_L1).toUtf8();
+        *search << "-I"_L1 + d;
+    *search << "-I"_L1 + m_place + "/gen"_L1;
+    return true;
+}
+
+static const QStringList &common()
+{
+    static const QStringList f{u"-std=c++20"_s, u"-fPIC"_s, u"-O0"_s, u"-DQT_MESSAGELOGCONTEXT"_s};
+    return f;
+}
+
+bool Native::syntax(const QString &path, Syntax *s)
+{
+    if (!kit().missing.isEmpty() || m_kit.unpack || m_folder.isEmpty() || !m_files.contains(path))
+        return false;
+    // A .cpp file, too: what's in this file's class may be used further up in another header
+    const QStringList files = closure(path);
+    QStringList libraries, modules;
+    if (!lay(files, &s->flags, &libraries, &modules))
+        return false;
+    s->flags = m_kit.flags + common() + s->flags;
+    s->compiler = m_kit.compiler;
+    s->environment = m_kit.environment + QStringList{"TMPDIR="_L1 + m_place + "/tmp"_L1};
+    s->file = shadow(path);
+    s->base = s->flags.join('\n'_L1).toUtf8();
+    for (const QString &f : files)
+        if (f != path)
+            s->base += f.toUtf8() + '\n' + source(f).text;
+    return true;
+}
+
+QStringList Native::headers()
+{
+    if (!m_headers.isEmpty() || !kit().missing.isEmpty() || m_kit.unpack)
+        return m_headers;
+    static const QRegularExpression good("^Q[A-Z0-9]\\w*$|^Qt[A-Z]\\w*$"_L1);
+    QStringList folders;
+    if (m_kit.frameworks)
+        for (const QString &f : QDir(m_kit.libs).entryList({"Qt*.framework"_L1}, QDir::Dirs))
+            folders << m_kit.libs + '/'_L1 + f + "/Headers"_L1;
+    else
+        for (const QString &f : QDir(m_kit.headers).entryList({"Qt*"_L1}, QDir::Dirs))
+            folders << m_kit.headers + '/'_L1 + f;
+    static const QRegularExpression inner("Private|Qt(Designer|QDoc|QmlDom|QmlLS|Help|UiTools|QmlCompiler|QmlLint)"_L1);
+    QSet<QString> all;
+    for (const QString &f : std::as_const(folders))
+        if (!f.contains(inner))
+            for (const QString &h : QDir(f).entryList(QDir::Files))
+                if (good.matchView(h).hasMatch())
+                    all << h;
+    for (const auto &n : {"algorithm"_L1, "array"_L1, "atomic"_L1, "chrono"_L1, "cmath"_L1, "cstdint"_L1, "functional"_L1, "limits"_L1, "map"_L1, "memory"_L1, "numbers"_L1, "optional"_L1, "random"_L1,
+                          "string"_L1, "thread"_L1, "unordered_map"_L1, "utility"_L1, "variant"_L1, "vector"_L1, "qqmlregistration.h"_L1})
+        all << n;
+    m_headers = QStringList(all.cbegin(), all.cend());
+    m_headers.sort();
+    return m_headers;
+}
+
+QStringList Native::near(const QString &path)
+{
+    QStringList r;
+    const QDir from = QFileInfo(path).dir();
+    for (const QString &f : std::as_const(m_files))
+        if (f != path && isHeader(f))
+            r << from.relativeFilePath(f);
+    return r;
+}
+
+void Native::compile(const QStringList &sources, const QStringList &headers)
+{
+    const QStringList files = sources + headers;
+    QStringList search, libraries, modules;
+    if (!lay(files, &search, &libraries, &modules)) {
+        fail(tr("Can't write into %1").arg(m_place));
+        return;
+    }
+    const QStringList flags = m_kit.flags + common() + QStringList{u"-Wall"_s, u"-Wextra"_s, u"-fno-color-diagnostics"_s, u"-fno-caret-diagnostics"_s, u"-ferror-limit=30"_s,
+        "-fmacro-prefix-map="_L1 + m_place + "/src/="_L1 + m_folder + '/'_L1} + search;
+    const QByteArray base = (flags + libraries + QStringList{m_kit.moc}).join('\n'_L1).toUtf8();
 
     const auto key = [&](const QString &file, const QByteArray &more) {
         QByteArray all = base + more;
@@ -447,7 +622,7 @@ void Native::compile(const QStringList &sources, const QStringList &headers)
             }
             QFile::remove(out);
         }
-        first << Job{m_kit.tools + "/moc"_L1, search + QStringList{u"--output-json"_s, u"-o"_s, out, shadow(f)}, out};
+        first << Job{m_kit.moc, search + QStringList{u"--output-json"_s, u"-o"_s, out, shadow(f)}, out};
         describes << out + ".json"_L1;
         if (header)
             together += "#include \"" + QFileInfo(out).fileName().toUtf8() + "\"\n";
@@ -473,7 +648,7 @@ void Native::compile(const QStringList &sources, const QStringList &headers)
     const QString o = m_place + "/obj/"_L1 + mark + ".o"_L1;
     objects << o;
     second << Job{m_kit.compiler, flags + QStringList{u"-w"_s, u"-c"_s, unit, u"-o"_s, o}, o};
-    const QString library = m_place + "/lib/lib"_L1 + QString::fromLatin1(hash(all + o.toUtf8() + frameworks.join(' '_L1).toUtf8())) + ".dylib"_L1;
+    const QString library = m_place + "/lib/lib"_L1 + QString::fromLatin1(hash(all + o.toUtf8() + libraries.join(' '_L1).toUtf8())) + (m_kit.frameworks ? ".dylib"_L1 : ".so"_L1);
     if (QFileInfo::exists(library)) {
         m_library = library;
         done(Ready);
@@ -482,12 +657,13 @@ void Native::compile(const QStringList &sources, const QStringList &headers)
     setState(Building);
     m_wrong = false;
     run(first, [=] {
-        run({{m_kit.tools + "/moc"_L1, QStringList{u"--collect-json"_s, u"-o"_s, json} + describes, json}}, [=] {
-            run({{m_kit.tools + "/qmltyperegistrar"_L1, QStringList{u"-o"_s, registers, u"--import-name"_s, name, u"--major-version"_s, u"1"_s, u"--minor-version"_s, u"0"_s,
+        run({{m_kit.moc, QStringList{u"--collect-json"_s, u"-o"_s, json} + describes, json}}, [=] {
+            run({{m_kit.registrar, QStringList{u"-o"_s, registers, u"--import-name"_s, name, u"--major-version"_s, u"1"_s, u"--minor-version"_s, u"0"_s,
                                                                      u"--foreign-types"_s, foreign.join(','_L1), json}, registers}}, [=] {
                 run(second, [=] {
-                    run({{m_kit.compiler, target + QStringList{u"-dynamiclib"_s, u"-o"_s, library, u"-install_name"_s, library, "-Wl,-rpath,"_L1 + m_kit.libs} + frameworks + objects, library}}, [=] {
+                    run({{m_kit.compiler, m_kit.flags + QStringList{u"-o"_s, library} + objects + libraries + m_kit.link, library}}, [=] {
                         m_library = library;
+                        QFile::setPermissions(library, QFile::ReadOwner | QFile::ExeOwner); // Android wants nobody to write into what it loads
                         // What was made for earlier versions
                         const QStringList keep = objects + QStringList{library, json, registers, unit} + describes;
                         const QDateTime old = QDateTime::currentDateTime().addDays(-1);
@@ -521,6 +697,11 @@ void Native::next()
         auto *p = new QProcess(this);
         p->setProcessChannelMode(QProcess::MergedChannels);
         p->setWorkingDirectory(m_place);
+        QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
+        e.insert(u"TMPDIR"_s, m_place + "/tmp"_L1); // Android has no /tmp
+        for (const QString &v : std::as_const(m_kit.environment))
+            e.insert(v.section('='_L1, 0, 0), v.section('='_L1, 1));
+        p->setProcessEnvironment(e);
         const auto ended = [this, p, j](bool good) {
             if (!m_running.removeOne(p))
                 return;
@@ -552,8 +733,6 @@ void Native::next()
         then();
     }
 }
-#endif
-
 void Native::fail(const QString &what)
 {
     m_said << Message{what, {}, 0, 1, true};
@@ -566,7 +745,7 @@ void Native::done(State s) { setState(s); }
 void Native::read(const QByteArray &output)
 {
     static const QRegularExpression place(R"(^(/.+?):(\d+)(?::\d+)?: (?:(fatal error|error|warning|Error|Warning): )(.*)$)"_L1),
-        missing(R"x(^  "(.+)", referenced from:$)x"_L1), option(R"( \[-W[^\]]*\]$)"_L1);
+        missing(R"x(^  "(.+)", referenced from:$)x"_L1), other(R"(undefined symbol: (.+)$)"_L1), option(R"( \[-W[^\]]*\]$)"_L1);
     const auto add = [this](const Message &m) {
         if (Message::find(m_said, m) < 0 && m_said.size() < 200)
             m_said << m;
@@ -580,7 +759,7 @@ void Native::read(const QByteArray &output)
             if (!wrong && !file.startsWith(m_folder + '/'_L1))
                 continue; // Qt's own
             add({m.captured(4).remove(option), file, m.captured(2).toInt(), 1, wrong});
-        } else if (const auto u = missing.match(l); u.hasMatch()) {
+        } else if (const auto u = l.contains("undefined symbol: "_L1) ? other.match(l) : missing.match(l); u.hasMatch()) {
             const QString full = u.captured(1), before = full.section('('_L1, 0, 0);
             const QString in = before.section("::"_L1, -2, -2), function = before.section("::"_L1, -1);
             Message w{tr("%1 is declared, but its code is missing").arg(full), {}, 0, 1, true};
@@ -604,6 +783,27 @@ void Native::read(const QByteArray &output)
     }
 }
 
+// It takes some seconds, so somewhere else.
+void Native::prepare()
+{
+    if (!m_unpacking) {
+        m_unpacking = QThread::create([] { unpackKit(); });
+        m_unpacking->setParent(this);
+        connect(m_unpacking, &QThread::finished, this, [this] {
+            std::exchange(m_unpacking, nullptr)->deleteLater();
+            m_kit = findKit();
+            if (m_kit.unpack) { // no room, perhaps
+                m_kit = {};
+                m_kit.missing = tr("The compiler can't be unpacked. Is there room on the device?");
+            }
+            m_missing = m_kit.missing;
+            build();
+        });
+        m_unpacking->start();
+    }
+    setState(Preparing);
+}
+
 void Native::build()
 {
     m_pause.stop();
@@ -619,10 +819,9 @@ void Native::build()
         done(Nothing);
         return;
     }
-    if (!m_looked) {
-        m_kit = findKit();
-        m_missing = m_kit.missing;
-        m_looked = true;
+    if (kit().unpack) {
+        prepare();
+        return;
     }
     if (!m_missing.isEmpty())
         done(Missing);

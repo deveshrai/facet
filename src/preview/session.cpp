@@ -56,8 +56,10 @@ Session::Session(const QString &program, QObject *parent)
             }
         });
         connect(s, &QLocalSocket::disconnected, this, [this, s] {
-            if (s == m_viewer && m_state == Running)
+            if (s == m_viewer && m_state == Running) {
                 setState(Stopped); // closed by hand, or it crashed
+                m_starter->lookWhy(m_pid);
+            }
         });
     });
     connect(m_starter.get(), &Starter::ended, this, [this](bool crashed) {
@@ -213,7 +215,9 @@ void Session::restart()
     // As the address of the file is, because Android takes arguments apart at spaces
     const auto encoded = [](const QString &path) { return QString::fromLatin1(QUrl::toPercentEncoding(path, "/")); };
     if (!m_native.library.isEmpty())
-        a << "--library"_L1 << encoded(m_native.library) << "--plugins"_L1 << encoded(m_native.plugins) << "--sources"_L1 << encoded(m_native.folder);
+        a << "--library"_L1 << encoded(m_native.library) << "--sources"_L1 << encoded(m_native.folder);
+    if (!m_native.library.isEmpty() && !m_native.plugins.isEmpty()) // empty ones get lost on Android
+        a << "--plugins"_L1 << encoded(m_native.plugins);
     if (!m_native.also.isEmpty())
         a << "--module"_L1 << m_native.also << "--top"_L1 << encoded(m_native.folder);
     a << m_link->argument();
@@ -385,6 +389,7 @@ void Session::fromViewer(const QJsonObject &o)
     if (what == "loaded"_L1 || what == "failed"_L1)
         m_answer.stop();
     if (what == "here"_L1) {
+        m_pid = int(o["pid"_L1].toDouble());
         sendLook(true); // before it shows anything
     } else if (what == "loaded"_L1) {
         m_loaded = true;

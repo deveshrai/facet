@@ -48,6 +48,7 @@ public:
     QTextDocument *text() { return &m_text; }
     const QTextDocument *text() const { return &m_text; }
     void setWrongLine(int line);
+    Q_INVOKABLE int cursorAt() const { return cursor; }
 
     int cursor = 0;
 

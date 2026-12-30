@@ -2,6 +2,7 @@
 #include "edits.h"
 #include "toolbox.h"
 
+#include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -90,6 +91,38 @@ Span move(QTextDocument *d, Span s, bool up)
 static bool isOne(QStringView w, std::initializer_list<QLatin1StringView> of)
 {
     return std::any_of(of.begin(), of.end(), [w](QLatin1StringView o) { return w == o; });
+}
+
+int include(QTextDocument *d, const Scan &scan, const QString &what)
+{
+    static const QRegularExpression line(R"x(^\s*#\s*(include|pragma\s+once)\s*(<([^>]*)>|"[^"]*")?)x"_L1);
+    int at = 0, near = -1;
+    bool far = false;
+    for (const auto &[from, to] : scan.directives) {
+        const auto m = line.matchView(QStringView(scan.text).sliced(from, to - from));
+        if (!m.hasMatch())
+            continue;
+        if (m.captured(3) == what)
+            return 0;
+        if (m.captured(2).startsWith('<'_L1)) { // below the last one of its kind, or in the order of the alphabet
+            if (far && m.captured(3) > what && at > 0)
+                continue;
+            far = true;
+            at = to;
+        } else if (!far) {
+            at = to;
+            near = m.captured(1) == "include"_L1 || near >= 0 ? to : -1;
+        }
+    }
+    QString t = "#include <"_L1 + what + '>'_L1;
+    if (at == 0 && scan.directives.isEmpty())
+        t += u"\n\n"_s;
+    else
+        t.prepend(far ? u"\n"_s : u"\n\n"_s);
+    QTextCursor c(d);
+    c.setPosition(at);
+    c.insertText(t);
+    return int(t.size());
 }
 
 bool whole(const Scan &scan)

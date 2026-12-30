@@ -4,6 +4,7 @@
 #include "drafts.h"
 #include "edits.h"
 #include "file.h"
+#include "hints.h"
 #include "messages.h"
 #include "native.h"
 #include "session.h"
@@ -45,6 +46,8 @@ class Workspace : public QObject
     Q_PROPERTY(int cpp READ cpp NOTIFY cppChanged)
     Q_PROPERTY(QString cppMissing READ cppMissing NOTIFY cppChanged)
     Q_PROPERTY(bool standIns READ standIns NOTIFY cppChanged) // the preview has them in place of the C++
+    // What the toolbox has for this file besides: the classes of the folder, or what a class can get
+    Q_PROPERTY(QVariantList ownTools READ ownTools NOTIFY ownToolsChanged)
     Q_PROPERTY(QVariantList classes READ classes CONSTANT) // to begin a new class with: name, about, picture
     // What the editor does by itself
     Q_PROPERTY(bool autoClose MEMBER m_autoClose) // the other bracket or quotation mark
@@ -67,7 +70,7 @@ public:
     QString problem() const;
     QString problemName() const;
     int problemLine() const;
-    enum Cpp { NoCpp = Native::Nothing, AskCpp = Native::Asking, CppMissing = Native::Missing, CppBuilding = Native::Building, CppReady = Native::Ready, CppFailed = Native::Failed };
+    enum Cpp { NoCpp = Native::Nothing, AskCpp = Native::Asking, CppMissing = Native::Missing, CppBuilding = Native::Building, CppReady = Native::Ready, CppFailed = Native::Failed, CppPreparing = Native::Preparing };
     Q_ENUM(Cpp)
     int cpp() const { return m_native.state(); }
     QString cppMissing() const { return m_native.tools(); }
@@ -78,6 +81,12 @@ public:
     Q_INVOKABLE static bool isCode(const QString &path) { return isCpp(path); } // C++
     QVariantList classes() const;
     Q_INVOKABLE QString newClass(const QString &name, int kind, const QString &into = {}); // .h and .cpp
+    QVariantList ownTools() const;
+    Q_INVOKABLE int insertClass(const QString &name, int position); // a first use of it, in the page
+    // A property, a function or a signal for the class in the editor: see members.h. In the answer is
+    // what's wrong, or the place for the cursor.
+    Q_INVOKABLE QVariantMap addMember(int kind, const QString &written, bool set);
+    Q_INVOKABLE QString classHere(int position) const; // the one that would get it
     Q_INVOKABLE bool hasOther() const; // the .cpp of a .h, and the other way round
     Q_INVOKABLE bool openOther();
     Messages *messages() { return &m_messages; }
@@ -194,6 +203,8 @@ signals:
     void crashedAndBack();
     void fontChanged();
     void cppChanged();
+    void ownToolsChanged();
+    void hintsReady(); // offers() has more to say about the same place
     void typed(); // something, which the editor has done in its own way
 
 private:
@@ -232,11 +243,14 @@ private:
     bool m_discarded = false;
     Messages m_messages;
     mutable Native m_native; // it reads the files when it is asked
+    Hints m_hints{&m_native};
     bool m_standIns = false;
     bool m_waiting = false; // for the C++, to show the preview
     bool m_waitAgain = false;
     QRect m_waitGeometry;
     bool m_autoClose = true, m_autoTidy = false;
+    bool m_leaveCursor = false;
+    QString m_wrapped; // what was selected before an on-screen keyboard replaced it
     QList<QTextCursor> m_closers; // brackets that weren't typed: typing them goes past them
     Session m_session;
 };

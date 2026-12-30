@@ -13,6 +13,7 @@
 #include <functional>
 
 class QProcess;
+class QThread;
 
 // The C++ in a folder. Builds it into a library that the preview loads, with the Qt and the
 // compiler that are on this computer, and without a project: the classes with QML_ELEMENT, and
@@ -22,7 +23,8 @@ class Native : public QObject
     Q_OBJECT
 public:
     // Nothing: no page can use any C++ here. Asking: it may not be built before someone says so.
-    enum State { Nothing, Asking, Missing, Building, Ready, Failed };
+    // Preparing: on Android the headers have to be unpacked, once.
+    enum State { Nothing, Asking, Missing, Building, Ready, Failed, Preparing };
     Q_ENUM(State)
 
     // A file as it is in the editor; null if it isn't open there
@@ -39,7 +41,8 @@ public:
     void again(); // forgets what it knows of this computer's tools
 
     State state() const { return m_state; }
-    bool building() const { return m_state == Building; }
+    bool waiting() const { return m_pause.isActive(); } // it will build in a moment
+    bool building() const { return m_state == Building || m_state == Preparing; }
     const QString &library() const { return m_library; } // the last one that could be built
     const QString &module() const { return m_module; } // as CMakeLists.txt calls it, if there is one
     const QString &tools() const { return m_missing; } // what is missing here
@@ -49,17 +52,38 @@ public:
     const QString &plugins() const { return m_kit.plugins; }
 
     const CppTypes &types(); // as the files are now
+    void look() { m_known.clear(); } // again, before the pause in the typing is over
     // The stand-ins by their names, and "A singleton" for a singleton
     QHash<QString, QByteArray> standIns();
     Message inHeader(const Message &m); // a message from a stand-in, with the place it stands for
 
+    // What there is to build with: Qt and Xcode on a Mac, and on Android what Facet brings along.
     struct Kit
     {
         QString libs, headers, tools, metatypes, plugins; // folders
-        QString compiler;
+        QString compiler, moc, registrar;
+        QStringList flags, link; // for this system, each time and when linking
+        QStringList environment; // NAME=value
         QString missing;
+        bool frameworks = false; // as Qt comes on a Mac
+        bool unpack = false; // it has to be unpacked first
     };
     static Kit findKit();
+    static bool unpackKit(); // on Android
+    const Kit &kit(); // looks for it once
+
+    // For looking into a file without building it: the compiler, and its flags for these files. It
+    // writes copies of them, as they are in the editor, and says where the one asked for is.
+    struct Syntax
+    {
+        QString compiler, file;
+        QStringList flags, environment;
+        QByteArray base; // changes with anything the file includes
+    };
+    bool syntax(const QString &path, Syntax *s);
+    QStringList headers(); // <QTimer>, <cmath>, ... that can be included
+    const QStringList &files() const { return m_files; }
+    QStringList near(const QString &path); // the headers here, as this file would include them
     // Qt's modules that these files need: Quick, Sql, ... `unknown`: what isn't in any
     static QStringList modules(const QStringList &includes);
     static const QString name; // of the module pages get it from
@@ -87,8 +111,12 @@ private:
     QString included(const QString &from, const QString &what) const;
     QString shadow(const QString &path) const;
     void build();
+    void prepare();
     void compile(const QStringList &sources, const QStringList &headers);
     void run(const QList<Job> &jobs, std::function<void()> then);
+    QString place() const;
+    // Copies the files, and collects the folders for the compiler and the libraries for the linker
+    bool lay(const QStringList &files, QStringList *search, QStringList *libraries, QStringList *modules);
     void next();
     void stop();
     void fail(const QString &what);
@@ -114,4 +142,6 @@ private:
     QSet<QString> m_made;
     std::function<void()> m_then;
     bool m_wrong = false;
+    QStringList m_headers;
+    QThread *m_unpacking = nullptr;
 };

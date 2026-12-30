@@ -2,6 +2,7 @@
 // What Workspace does for the menus: changes to the text, to the files, and the export.
 #include "edits.h"
 #include "exporter.h"
+#include "members.h"
 #include "toolbox.h"
 #include "workspace.h"
 
@@ -265,6 +266,77 @@ static QString partner(const QString &path, const QStringList &names, const QStr
     }
     return far;
 }
+
+QVariantList Workspace::ownTools() const
+{
+    QVariantList r;
+    const auto add = [&r](const QString &name, const QString &about, const QString &does, const QString &picture) {
+        r << QVariantMap{{"group", "C++"}, {"name", name}, {"about", about}, {"does", does}, {"picture", picture}, {"index", -1}};
+    };
+    if (m_current && m_current->isCode()) {
+        add(tr("Property"), tr("A value that pages show, and follow"), "add:0", "");
+        add(tr("Function"), tr("Something pages can call"), "add:1", "");
+        add(tr("Signal"), tr("Tells pages that something happened"), "add:2", "");
+        return r;
+    }
+    for (const CppClass &c : m_native.types().all())
+        if (!c.qml.isEmpty() && c.creatable)
+            add(c.qml, tr("Yours, from %1").arg(QFileInfo(c.file).fileName()), "use:" + c.qml, c.singleton ? "Backend" : m_native.types().kind(c).endsWith("Model") ? "Rows" : m_native.types().kind(c).startsWith("QQuick") ? "Painted" : "Thing");
+    for (int i = 0; i < int(std::size(kinds)); ++i)
+        add(tr("New: %1").arg(tr(kinds[i].name)), tr("A class in C++, ready for pages"), QStringLiteral("new:%1").arg(i), kinds[i].file);
+    return r;
+}
+
+int Workspace::insertClass(const QString &name, int position)
+{
+    const CppClass *c = m_native.types().find(name);
+    if (!c || !m_current || m_current->isCode())
+        return position;
+    QStringList modules;
+    const QString code = Members::use(*c, m_native.types().kind(*c), &modules);
+    return insertCode(m_current->text(), m_current->plain(), position, code, modules);
+}
+
+// The class around the cursor, or else the first of the file that pages know. In a .cpp file, the one
+// of its header.
+QString Workspace::classHere(int position) const
+{
+    if (!m_current || !m_current->isCode())
+        return {};
+    const QString other = isHeader(m_current->path()) ? m_current->path() : partner(m_current->path(), m_names, m_folder);
+    const CppClass *found = nullptr;
+    for (const CppClass &c : m_native.types().all())
+        if (c.file == (other.isEmpty() ? m_current->path() : other) && c.meta && (!found || (other == m_current->path() && c.at <= position)))
+            found = &c;
+    return found ? found->name : QString();
+}
+
+QVariantMap Workspace::addMember(int kind, const QString &written, bool set)
+{
+    const Members::Member m = Members::read(Members::Kind(kind), written);
+    if (!m.wrong.isEmpty())
+        return {{"wrong", m.wrong}};
+    m_native.look();
+    const QString name = classHere(m_current ? m_current->cursor : 0);
+    const CppClass *c = m_native.types().byName(name);
+    if (!c)
+        return {{"wrong", tr("There is no class with Q_OBJECT in this file")}};
+    for (const CppClass::Property &p : c->properties)
+        if (p.name == m.name)
+            return {{"wrong", tr("There is a %1 already").arg(m.name)}};
+    for (const auto *all : {&c->methods, &c->signals_})
+        for (const CppClass::Member &o : *all)
+            if (o.name == m.name && kind != Members::Function)
+                return {{"wrong", tr("There is a %1 already").arg(m.name)}};
+    const QString at = c->file, code = isHeader(at) ? partner(at, m_names, m_folder) : QString();
+    File *header = openFile(at), *source = code.isEmpty() ? nullptr : openFile(code);
+    if (!header)
+        return {{"wrong", problem()}};
+    const Members::Place p = Members::add(header->text(), source ? source->text() : nullptr, name, m, set, m_native.headers());
+    show(p.inCode ? source : header);
+    return {{"wrong", QString()}, {"at", p.at}};
+}
+
 
 bool Workspace::hasOther() const { return m_current && !partner(m_current->path(), m_names, m_folder).isEmpty(); }
 

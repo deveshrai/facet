@@ -17,6 +17,10 @@ shared libraries, which you may replace with your own build.
 Qt itself contains other open-source parts (FreeType, HarfBuzz, PCRE2, libpng, zlib and more), listed with
 their licenses at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 
+**The compiler in the Android package** is made of clang and lld 21.1.8, unchanged, Apache-2.0 with the LLVM exceptions (`LICENSE-LLVM.txt`), © the LLVM contributors. Source:
+<https://github.com/llvm/llvm-project/releases/tag/llvmorg-21.1.8>; how it's built: `tools/make-compiler.sh`. With it come the headers of Qt, and from Android's NDK those of libc++, of LLVM's runtime libraries and of Android's C library (bionic, BSD and other
+permissive licenses, © The Android Open Source Project; the kernel's headers under GPL-2.0 with the syscall note). Qt's SQL driver contains SQLite, which is in the public domain.
+
 **The Android package** also has OpenSSL 3, Apache-2.0, © The OpenSSL Project Authors; LLVM's C++ library (libc++),
 Apache-2.0 with the LLVM exceptions; and AndroidX libraries, Apache-2.0
 (<https://www.apache.org/licenses/LICENSE-2.0>).

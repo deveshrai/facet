@@ -39,6 +39,7 @@ public:
     bool hidden() const { return m_hidden; } // it runs, but nobody sees it
     void bringToFront();
     QString problem() const { return m_problem; } // empty: what is shown is what is written
+    bool unreadable() const { return !m_unreadable.isEmpty(); } // that's it, and not something the preview said
     int problemLine() const { return m_line; }
     QString problemFile() const { return m_where; }
     QString file() const { return m_file; }
@@ -117,6 +118,7 @@ private:
     QSize m_size;
     Scheme m_scheme = AsSystem;
     int m_line = 0;
+    int m_pid = 0; // of the viewer
     int m_run = 0; // counts the viewers started
     int m_stamp = 0; // and the changes sent
     int m_crashes = 0; // one after the other
